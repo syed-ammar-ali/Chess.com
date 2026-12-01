@@ -49,6 +49,15 @@ function showLobbyAlert(msg) {
   setTimeout(() => el.classList.add("hidden"), 5000);
 }
 
+function resetQuickMatchButton() {
+  isSearchingMatch = false;
+  const quickMatchBtn = document.getElementById("btn-quick-match");
+  if (!quickMatchBtn) return;
+  quickMatchBtn.textContent = "Find Opponent";
+  quickMatchBtn.classList.remove("bg-[#d4a345]", "text-[#111214]");
+  quickMatchBtn.classList.add("bg-[#6b993f]", "hover:bg-[#77a947]", "text-white");
+}
+
 window.addEventListener("authReady", async (e) => {
   const user = e.detail;
 
@@ -87,8 +96,12 @@ window.addEventListener("authReady", async (e) => {
     renderRecentGames(games, user.uid);
   } catch (err) {
     console.error("[Lobby] Failed to load recent games:", err);
-    document.getElementById("recent-games").innerHTML =
-      '<p class="text-[#8c929c] text-xs text-center py-6">Unable to load games right now.</p>';
+    const container = document.getElementById("recent-games");
+    container.innerHTML = "";
+    const msg = document.createElement("p");
+    msg.className = "text-[#8c929c] text-xs text-center py-6";
+    msg.textContent = "Unable to load games right now.";
+    container.appendChild(msg);
   }
 });
 
@@ -116,16 +129,14 @@ function initMatchmakingSocket() {
   });
 
   socket.on("errorMessage", (msg) => {
+    resetQuickMatchButton();
     showLobbyAlert(msg);
   });
 
   quickMatchBtn?.addEventListener("click", () => {
     if (isSearchingMatch) {
       socket.emit("cancelQuickMatch");
-      isSearchingMatch = false;
-      quickMatchBtn.textContent = "Find Opponent";
-      quickMatchBtn.classList.remove("bg-[#d4a345]", "text-[#111214]");
-      quickMatchBtn.classList.add("bg-[#6b993f]", "hover:bg-[#77a947]", "text-white");
+      resetQuickMatchButton();
       return;
     }
     const tc = Number(document.getElementById("time-control-select")?.value || 600);
@@ -133,11 +144,19 @@ function initMatchmakingSocket() {
   });
 
   document.getElementById("btn-vs-ai")?.addEventListener("click", () => {
+    if (isSearchingMatch) {
+      socket.emit("cancelQuickMatch");
+      resetQuickMatchButton();
+    }
     const difficulty = Number(document.getElementById("ai-difficulty-select")?.value || 12);
     socket.emit("createAIGame", { difficulty });
   });
 
   document.getElementById("btn-friend")?.addEventListener("click", () => {
+    if (isSearchingMatch) {
+      socket.emit("cancelQuickMatch");
+      resetQuickMatchButton();
+    }
     const tc = Number(document.getElementById("time-control-select")?.value || 600);
     socket.emit("createRoom", { timeControl: tc });
   });
@@ -145,40 +164,73 @@ function initMatchmakingSocket() {
 
 function renderRecentGames(games, myUid) {
   const container = document.getElementById("recent-games");
+  container.innerHTML = "";
+
   if (!games.length) {
-    container.innerHTML =
-      '<p class="text-[#8c929c] text-xs text-center py-8">No saved matches yet. Complete a ranked or bot match to see it here.</p>';
+    const empty = document.createElement("p");
+    empty.className = "text-[#8c929c] text-xs text-center py-8";
+    empty.textContent = "No saved matches yet. Complete a ranked or bot match to see it here.";
+    container.appendChild(empty);
     return;
   }
 
-  container.innerHTML = games
-    .map((g) => {
-      const iWasWhite = g.white?.uid === myUid;
-      const myColor = iWasWhite ? "White" : "Black";
-      const opponent = iWasWhite ? g.black?.displayName : g.white?.displayName;
-      const won = g.result === (iWasWhite ? "white" : "black");
-      const drew = g.result === "draw";
-      const resultText = drew ? "Draw" : won ? "Won" : "Lost";
-      const resultColor = drew
-        ? "text-[#8c929c]"
-        : won
-          ? "text-[#81b64c]"
-          : "text-[#d94f4f]";
+  for (const g of games) {
+    const iWasWhite = g.white?.uid === myUid;
+    const myColor = iWasWhite ? "White" : "Black";
+    const opponent = iWasWhite ? g.black?.displayName : g.white?.displayName;
+    const won = g.result === (iWasWhite ? "white" : "black");
+    const drew = g.result === "draw";
+    const resultText = drew ? "Draw" : won ? "Won" : "Lost";
+    const resultColor = drew
+      ? "text-[#8c929c]"
+      : won
+        ? "text-[#81b64c]"
+        : "text-[#d94f4f]";
 
-      return `
-        <a href="/review/${g.id}" class="flex items-center justify-between py-3 px-2 hover:bg-[#202327] transition min-h-[52px]">
-          <div class="min-w-0 pr-3">
-            <div class="font-semibold text-sm text-[#edeae4] truncate">${opponent ?? "Opponent"}</div>
-            <div class="text-[11px] text-[#8c929c] truncate">
-              <span>${myColor}</span>${g.opening ? ` · <span class="text-[#d4a345]">${g.opening}</span>` : ""}
-            </div>
-          </div>
-          <div class="text-right shrink-0">
-            <span class="font-bold text-xs uppercase tracking-wider ${resultColor}">${resultText}</span>
-            <div class="text-[11px] text-[#8c929c]">${g.resultReason ?? ""}</div>
-          </div>
-        </a>
-      `;
-    })
-    .join("");
+    const link = document.createElement("a");
+    link.href = `/review/${encodeURIComponent(g.id)}`;
+    link.className = "flex items-center justify-between py-3 px-2 hover:bg-[#202327] transition min-h-[52px]";
+
+    const left = document.createElement("div");
+    left.className = "min-w-0 pr-3";
+
+    const oppEl = document.createElement("div");
+    oppEl.className = "font-semibold text-sm text-[#edeae4] truncate";
+    oppEl.textContent = opponent ?? "Opponent";
+
+    const metaEl = document.createElement("div");
+    metaEl.className = "text-[11px] text-[#8c929c] truncate";
+    const colorSpan = document.createElement("span");
+    colorSpan.textContent = myColor;
+    metaEl.appendChild(colorSpan);
+
+    if (g.opening) {
+      metaEl.appendChild(document.createTextNode(" · "));
+      const opSpan = document.createElement("span");
+      opSpan.className = "text-[#d4a345]";
+      opSpan.textContent = g.opening;
+      metaEl.appendChild(opSpan);
+    }
+
+    left.appendChild(oppEl);
+    left.appendChild(metaEl);
+
+    const right = document.createElement("div");
+    right.className = "text-right shrink-0";
+
+    const resSpan = document.createElement("span");
+    resSpan.className = `font-bold text-xs uppercase tracking-wider ${resultColor}`;
+    resSpan.textContent = resultText;
+
+    const reasonDiv = document.createElement("div");
+    reasonDiv.className = "text-[11px] text-[#8c929c]";
+    reasonDiv.textContent = g.resultReason ?? "";
+
+    right.appendChild(resSpan);
+    right.appendChild(reasonDiv);
+
+    link.appendChild(left);
+    link.appendChild(right);
+    container.appendChild(link);
+  }
 }

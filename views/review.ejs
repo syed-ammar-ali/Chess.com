@@ -16,7 +16,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="/css/game.css?v=2" />
   </head>
-  <body class="bg-[#111214] text-[#edeae4] min-h-[100dvh] lg:h-[100dvh] w-screen overflow-y-auto lg:overflow-hidden flex flex-col lg:flex-row antialiased">
+  <body class="review-page bg-[#111214] text-[#edeae4] min-h-[100dvh] lg:h-[100dvh] w-screen overflow-y-auto lg:overflow-hidden flex flex-col lg:flex-row antialiased">
 
     <!-- Mobile Top Bar -->
     <header class="lg:hidden flex items-center justify-between px-3 pt-[max(6px,env(safe-area-inset-top,0px))] pb-1.5 border-b border-[#2a2e33] bg-[#181a1d] shrink-0">
@@ -112,7 +112,6 @@
       </a>
     </aside>
 
-    <script src="https://cdn.jsdelivr.net/npm/howler@2.2.4/dist/howler.min.js"></script>
     <script>
       window.firebaseConfig = <%- JSON.stringify(firebaseConfig) %>;
       window.reviewGameId = <%- JSON.stringify(gameId) %>;

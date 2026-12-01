@@ -3,6 +3,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
@@ -104,10 +105,10 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 window.signInWithGoogle = async () => {
+  const provider = new GoogleAuthProvider();
+  provider.addScope("profile");
+  provider.addScope("email");
   try {
-    const provider = new GoogleAuthProvider();
-    provider.addScope("profile");
-    provider.addScope("email");
     const result = await signInWithPopup(auth, provider);
     if (result.user) {
       await refreshToken(result.user);
@@ -116,8 +117,17 @@ window.signInWithGoogle = async () => {
     }
   } catch (err) {
     console.error("[Auth] Google sign-in error:", err);
-    if (err.code !== "auth/popup-closed-by-user") {
-      alert(`Login failed: ${err.message}`);
+    if (err.code === "auth/popup-blocked") {
+      try {
+        await signInWithRedirect(auth, provider);
+        return;
+      } catch (redirectErr) {
+        window.dispatchEvent(new CustomEvent("authError", { detail: `Login failed: ${redirectErr.message}` }));
+        return;
+      }
+    }
+    if (err.code !== "auth/popup-closed-by-user" && err.code !== "auth/cancelled-popup-request") {
+      window.dispatchEvent(new CustomEvent("authError", { detail: `Login failed: ${err.message}` }));
     }
   }
 };

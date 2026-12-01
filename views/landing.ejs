@@ -184,8 +184,18 @@
       window.firebaseConfig = <%- JSON.stringify(firebaseConfig) %>;
       window.addEventListener("authReady", () => {
         const status = document.getElementById("auth-redirect-status");
-        if (status) status.textContent = "Signed in. Opening lobby...";
+        if (status) {
+          status.className = "text-[#81b64c] text-xs mt-3.5";
+          status.textContent = "Signed in. Opening lobby...";
+        }
         window.location.href = "/lobby";
+      });
+      window.addEventListener("authError", (e) => {
+        const status = document.getElementById("auth-redirect-status");
+        if (status) {
+          status.className = "text-[#f87171] text-xs mt-3.5";
+          status.textContent = e.detail || "Sign-in failed. Please try again.";
+        }
       });
     </script>
     <script type="module" src="/Javascripts/firebase-client.js"></script>

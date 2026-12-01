@@ -1,13 +1,5 @@
-const CACHE_NAME = "chess-master-v3";
-const IMMUTABLE_ASSETS = [
-  "/images/icon.svg",
-  "/sounds/move.mp3",
-  "/sounds/capture.mp3",
-  "/sounds/check.mp3",
-  "/sounds/castle.mp3",
-  "/sounds/game-end.mp3",
-  "/sounds/error.mp3",
-];
+const CACHE_NAME = "chess-master-v4";
+const IMMUTABLE_ASSETS = ["/images/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

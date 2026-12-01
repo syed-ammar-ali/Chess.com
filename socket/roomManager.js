@@ -5,6 +5,10 @@ const { adminAuth, db, Timestamp, FieldValue, hasServiceAccount } = require("../
 
 const ecoBook = new ECO();
 
+function asObj(raw) {
+  return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+}
+
 /**
  * Standard ELO calculation (K = 32).
  * scoreA: 1 = White win, 0.5 = draw, 0 = White loss.
@@ -88,6 +92,7 @@ class Room {
     this.drawOfferBy = null;
     this.rematchRequests = new Set();
     this.disconnectTimers = new Map();
+    this.cleanupTimer = null;
 
     this.timer = new GameTimer(id, io, this.timeControlSeconds);
     this.timer.onTimeout = (color) => this._handleTimeout(color);
@@ -165,11 +170,12 @@ class Room {
       return null;
     }
 
-    // Cancel any pending disconnect forfeit timer for this role
+    // Cancel any pending disconnect forfeit timer or room cleanup timer for this role
     if (this.disconnectTimers.has(role)) {
       clearTimeout(this.disconnectTimers.get(role));
       this.disconnectTimers.delete(role);
     }
+    this._clearCleanup();
 
     socket.join(this.id);
     socket.emit("playerRole", role);
@@ -216,22 +222,32 @@ class Room {
       return socket.emit("errorMessage", "Wait for your turn!");
     }
 
-    if (!move || !move.from || !move.to) {
+    if (!move || typeof move !== "object" || typeof move.from !== "string" || typeof move.to !== "string") {
       return socket.emit("errorMessage", "Invalid move parameters.");
     }
+    const cleanMove = {
+      from: move.from.slice(0, 2),
+      to: move.to.slice(0, 2),
+    };
+    if (move.promotion !== undefined && move.promotion !== null) {
+      if (!["q", "r", "b", "n"].includes(move.promotion)) {
+        return socket.emit("errorMessage", "Invalid promotion piece.");
+      }
+      cleanMove.promotion = move.promotion;
+    }
 
-    const piece = this.chess.get(move.from);
+    const piece = this.chess.get(cleanMove.from);
     if (!piece) return socket.emit("errorMessage", "No piece at starting square.");
     if (piece.color !== color) return socket.emit("errorMessage", "You can only move your own pieces.");
 
-    const targetRank = parseInt(move.to[1], 10);
+    const targetRank = parseInt(cleanMove.to[1], 10);
     if (piece.type === "p" && (targetRank === 8 || targetRank === 1)) {
-      move.promotion = move.promotion || "q";
+      cleanMove.promotion = cleanMove.promotion || "q";
     }
 
     let result = null;
     try {
-      result = this.chess.move(move);
+      result = this.chess.move(cleanMove);
     } catch {
       result = null;
     }
@@ -256,7 +272,7 @@ class Room {
 
     this.timer.switch(this.chess.turn());
 
-    this.io.to(this.id).emit("move", move);
+    this.io.to(this.id).emit("move", cleanMove);
     this.io.to(this.id).emit("boardState", this.chess.fen());
     this.io.to(this.id).emit("gameMeta", this._meta());
 
@@ -334,6 +350,10 @@ class Room {
   }
 
   _resetForRematch(swapColors = true) {
+    this._clearCleanup();
+    for (const timerId of this.disconnectTimers.values()) clearTimeout(timerId);
+    this.disconnectTimers.clear();
+
     this.chess = new Chess();
     this.startedAt = null;
     this.opening = null;
@@ -377,12 +397,42 @@ class Room {
     this._endGame(winnerColor, "timeout");
   }
 
+  _scheduleCleanup(delayMs = 10 * 60_000) {
+    this._clearCleanup();
+    if (this.id === "practice-arena") return;
+    this.cleanupTimer = setTimeout(() => {
+      const hasWhite = this._isSocketConnected(this.white?.socketId);
+      const hasBlack = this.isAI ? false : this._isSocketConnected(this.black?.socketId);
+      if (!hasWhite && !hasBlack && this.state !== "playing") {
+        this.dispose();
+        rooms.delete(this.id);
+      }
+    }, delayMs);
+    this.cleanupTimer.unref?.();
+  }
+
+  _clearCleanup() {
+    if (this.cleanupTimer) {
+      clearTimeout(this.cleanupTimer);
+      this.cleanupTimer = null;
+    }
+  }
+
+  dispose() {
+    this.timer.pause();
+    this._clearCleanup();
+    for (const timerId of this.disconnectTimers.values()) clearTimeout(timerId);
+    this.disconnectTimers.clear();
+  }
+
   async _endGame(winnerColor, reason) {
     if (this.state === "ended") return;
     this.state = "ended";
     this.timer.pause();
+    this._scheduleCleanup(10 * 60_000);
 
     const isDraw = !winnerColor;
+    const isAborted = this.chess.history().length < 2;
     const winnerName =
       winnerColor === "w"
         ? this.white?.displayName || "White"
@@ -392,7 +442,7 @@ class Room {
         ? this.black?.displayName || "Black"
         : this.white?.displayName || "White";
 
-    const eloData = await this._saveGame(winnerColor, reason, isDraw);
+    const eloData = isAborted ? null : await this._saveGame(winnerColor, reason, isDraw);
 
     this.io.to(this.id).emit("gameStatus", {
       type: isDraw
@@ -406,10 +456,15 @@ class Room {
       loser: loserName,
       winnerColor,
       reason,
+      aborted: isAborted,
       gameId: eloData?.saved ? this.id : null,
       eloChange: eloData?.eloChange || null,
       opening: this.opening,
-      message: isDraw ? `Draw — ${reason}` : `${winnerName} wins by ${reason}!`,
+      message: isAborted
+        ? `Game aborted (${reason}, fewer than 2 moves)`
+        : isDraw
+          ? `Draw — ${reason}`
+          : `${winnerName} wins by ${reason}!`,
     });
     this.io.to(this.id).emit("gameMeta", this._meta());
   }
@@ -420,6 +475,7 @@ class Room {
       console.warn(`[Room ${this.id}] Skipping Firestore game save (no service account JSON).`);
       return null;
     }
+    if (this.chess.history().length < 2) return null;
 
     const playerUids = [this.white?.uid, this.black?.uid].filter(Boolean);
     if (!playerUids.length) return null;
@@ -462,38 +518,53 @@ class Room {
     try {
       await db.collection("games").doc(this.id).set(gameDoc);
 
-      const batch = db.batch();
-      if (this.white?.uid) {
-        const whiteRef = db.collection("users").doc(this.white.uid);
-        const statsUpdate = {
-          gamesPlayed: FieldValue.increment(1),
-          wins: FieldValue.increment(!isDraw && winnerColor === "w" ? 1 : 0),
-          losses: FieldValue.increment(!isDraw && winnerColor === "b" ? 1 : 0),
-          draws: FieldValue.increment(isDraw ? 1 : 0),
-        };
-        if (isRatedPvP) {
-          statsUpdate.rating = eloResult.newA;
-          this.white.rating = eloResult.newA;
-        }
-        batch.set(whiteRef, { stats: statsUpdate }, { merge: true });
-      }
+      // Update PvP stats only on real PvP games & existing user profile docs (prevents AI stat farming & shell doc creation)
+      if (!this.isAI) {
+        const batch = db.batch();
+        let hasUserUpdates = false;
 
-      if (this.black?.uid) {
-        const blackRef = db.collection("users").doc(this.black.uid);
-        const statsUpdate = {
-          gamesPlayed: FieldValue.increment(1),
-          wins: FieldValue.increment(!isDraw && winnerColor === "b" ? 1 : 0),
-          losses: FieldValue.increment(!isDraw && winnerColor === "w" ? 1 : 0),
-          draws: FieldValue.increment(isDraw ? 1 : 0),
-        };
-        if (isRatedPvP) {
-          statsUpdate.rating = eloResult.newB;
-          this.black.rating = eloResult.newB;
+        if (this.white?.uid) {
+          const whiteRef = db.collection("users").doc(this.white.uid);
+          const whiteSnap = await whiteRef.get();
+          if (whiteSnap.exists) {
+            const statsUpdate = {
+              gamesPlayed: FieldValue.increment(1),
+              wins: FieldValue.increment(!isDraw && winnerColor === "w" ? 1 : 0),
+              losses: FieldValue.increment(!isDraw && winnerColor === "b" ? 1 : 0),
+              draws: FieldValue.increment(isDraw ? 1 : 0),
+            };
+            if (isRatedPvP) {
+              statsUpdate.rating = eloResult.newA;
+              this.white.rating = eloResult.newA;
+            }
+            batch.set(whiteRef, { stats: statsUpdate }, { merge: true });
+            hasUserUpdates = true;
+          }
         }
-        batch.set(blackRef, { stats: statsUpdate }, { merge: true });
-      }
 
-      await batch.commit();
+        if (this.black?.uid) {
+          const blackRef = db.collection("users").doc(this.black.uid);
+          const blackSnap = await blackRef.get();
+          if (blackSnap.exists) {
+            const statsUpdate = {
+              gamesPlayed: FieldValue.increment(1),
+              wins: FieldValue.increment(!isDraw && winnerColor === "b" ? 1 : 0),
+              losses: FieldValue.increment(!isDraw && winnerColor === "w" ? 1 : 0),
+              draws: FieldValue.increment(isDraw ? 1 : 0),
+            };
+            if (isRatedPvP) {
+              statsUpdate.rating = eloResult.newB;
+              this.black.rating = eloResult.newB;
+            }
+            batch.set(blackRef, { stats: statsUpdate }, { merge: true });
+            hasUserUpdates = true;
+          }
+        }
+
+        if (hasUserUpdates) {
+          await batch.commit();
+        }
+      }
       return { saved: true, eloChange: gameDoc.eloChange };
     } catch (err) {
       console.error(`[Room ${this.id}] Failed to save game to Firestore:`, err);
@@ -600,15 +671,31 @@ function initSocketHandlers(io) {
     };
 
     // ── Lobby Matchmaking ───────────────────────────────────────
-    socket.on("quickMatch", ({ timeControl = 600 } = {}) => {
-      if (!socket.user) {
+    socket.on("quickMatch", (raw) => {
+      if (!socket.user?.uid) {
         return socket.emit("errorMessage", "Please sign in with Google to play ranked matches.");
       }
 
+      const { timeControl = 600 } = asObj(raw);
       const tc = [60, 300, 600, 1800].includes(Number(timeControl)) ? Number(timeControl) : 600;
-      const queued = lobbyWaitingQueue.get(tc);
 
-      if (queued && queued.lobbySocketId !== socket.id && queued.room.state === "waiting" && !queued.room.black) {
+      // Clear any previous queue entry by this socket or user
+      for (const [qTc, entry] of lobbyWaitingQueue.entries()) {
+        if (entry.lobbySocketId === socket.id || entry.room.white?.uid === socket.user.uid) {
+          entry.room.dispose();
+          rooms.delete(entry.room.id);
+          lobbyWaitingQueue.delete(qTc);
+        }
+      }
+
+      const queued = lobbyWaitingQueue.get(tc);
+      if (
+        queued &&
+        queued.lobbySocketId !== socket.id &&
+        queued.room.white?.uid !== socket.user.uid &&
+        queued.room.state === "waiting" &&
+        !queued.room.black
+      ) {
         queued.room.reserveSlot(userPayload);
         lobbyWaitingQueue.delete(tc);
 
@@ -618,6 +705,7 @@ function initSocketHandlers(io) {
         const room = new Room(uuid(), io, { timeControlSeconds: tc });
         rooms.set(room.id, room);
         room.reserveSlot(userPayload);
+        room._scheduleCleanup(5 * 60_000);
         lobbyWaitingQueue.set(tc, { room, lobbySocketId: socket.id });
         socket.emit("waitingForOpponent", { roomId: room.id, timeControl: tc });
       }
@@ -626,21 +714,31 @@ function initSocketHandlers(io) {
     socket.on("cancelQuickMatch", () => {
       for (const [tc, entry] of lobbyWaitingQueue.entries()) {
         if (entry.lobbySocketId === socket.id) {
+          entry.room.dispose();
           rooms.delete(entry.room.id);
           lobbyWaitingQueue.delete(tc);
         }
       }
     });
 
-    socket.on("createRoom", ({ timeControl = 600 } = {}) => {
+    socket.on("createRoom", (raw) => {
+      if (!socket.user?.uid) {
+        return socket.emit("errorMessage", "Please sign in with Google to create a room.");
+      }
+      const { timeControl = 600 } = asObj(raw);
       const tc = [60, 300, 600, 1800].includes(Number(timeControl)) ? Number(timeControl) : 600;
       const room = new Room(uuid(), io, { timeControlSeconds: tc });
       rooms.set(room.id, room);
       room.reserveSlot(userPayload);
+      room._scheduleCleanup(5 * 60_000);
       socket.emit("roomCreated", { roomId: room.id });
     });
 
-    socket.on("createAIGame", ({ difficulty = 8 } = {}) => {
+    socket.on("createAIGame", (raw) => {
+      if (!socket.user?.uid) {
+        return socket.emit("errorMessage", "Please sign in with Google to start a rated AI room.");
+      }
+      const { difficulty = 8 } = asObj(raw);
       const diff = Math.min(20, Math.max(1, Number(difficulty) || 8));
       const room = new Room(uuid(), io, {
         timeControlSeconds: 0,
@@ -649,12 +747,17 @@ function initSocketHandlers(io) {
       });
       rooms.set(room.id, room);
       room.reserveSlot(userPayload);
+      room._scheduleCleanup(5 * 60_000);
       socket.emit("matched", { roomId: room.id });
     });
 
     // ── Room Join ───────────────────────────────────────────────
-    socket.on("joinRoom", ({ roomId } = {}) => {
-      const targetId = roomId || practiceRoom.id;
+    socket.on("joinRoom", (raw) => {
+      const { roomId } = asObj(raw);
+      const targetId = typeof roomId === "string" && roomId ? roomId : practiceRoom.id;
+      if (targetId !== practiceRoom.id && !socket.user?.uid) {
+        return socket.emit("errorMessage", "Authentication required to join match rooms.");
+      }
       const room = rooms.get(targetId);
       if (!room) {
         return socket.emit("errorMessage", "Room not found or expired.");
@@ -685,7 +788,8 @@ function initSocketHandlers(io) {
       room?.handleDrawOffer(socket);
     });
 
-    socket.on("respondDraw", ({ accepted } = {}) => {
+    socket.on("respondDraw", (raw) => {
+      const { accepted } = asObj(raw);
       const room = getRoomForSocket(socket.id);
       room?.handleDrawResponse(socket, !!accepted);
     });
@@ -718,6 +822,7 @@ function initSocketHandlers(io) {
       // Remove from lobby waiting queue if still in lobby
       for (const [tc, entry] of lobbyWaitingQueue.entries()) {
         if (entry.lobbySocketId === socket.id) {
+          entry.room.dispose();
           rooms.delete(entry.room.id);
           lobbyWaitingQueue.delete(tc);
         }
@@ -755,7 +860,10 @@ function initSocketHandlers(io) {
               room._endGame(winnerColor, "disconnect");
             }
           }, 30_000);
+          timerId.unref?.();
           room.disconnectTimers.set(color, timerId);
+        } else {
+          room._scheduleCleanup(5 * 60_000);
         }
       }
 

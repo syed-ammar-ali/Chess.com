@@ -102,6 +102,8 @@ let lastCoachState = null; // { fenBeforeHuman, bestUci, bestSan, evalText, moti
 let coachHighlightSquares = null; // { from, to }
 let accuracySamples = [];
 let lastRoomHumanTurn = null; // { fenBefore, san }
+let gameEpoch = 0;
+let coachSeq = 0;
 
 const VALID_PIECE_SETS = ["cburnett", "merida", "alpha", "maestro"];
 const VALID_THEMES = ["classic", "walnut", "ice", "midnight"];
@@ -339,8 +341,9 @@ function updateCoachBadgeUI(classification, cpLoss) {
   if (mobileAcc) mobileAcc.textContent = `${avg}%`;
 }
 
-async function fetchCoachComment(payload) {
+async function fetchCoachComment(payload, epoch = gameEpoch) {
   if (!coachMessageEl) return;
+  const seq = ++coachSeq;
   setCoachText("Master Ammar is analyzing...");
   try {
     const res = await fetch("/api/coach", {
@@ -349,6 +352,7 @@ async function fetchCoachComment(payload) {
       body: JSON.stringify(payload),
     });
     const data = await res.json();
+    if (seq !== coachSeq || epoch !== gameEpoch) return;
     if (data?.opening && localAIMode && latestMeta && latestMeta.opening !== data.opening) {
       latestMeta.opening = data.opening;
       updateGameUI();
@@ -357,12 +361,15 @@ async function fetchCoachComment(payload) {
       setCoachText(data.text);
     }
   } catch {
-    setCoachText("Focus on piece activity and keeping your king safe.");
+    if (seq === coachSeq && epoch === gameEpoch) {
+      setCoachText("Focus on piece activity and keeping your king safe.");
+    }
   }
 }
 
 async function handleMagnusAITurn(fenBeforeHuman, humanMoveResult) {
   if (!localAIMode || aiThinking) return;
+  const epoch = gameEpoch;
   aiThinking = true;
 
   try {
@@ -370,10 +377,12 @@ async function handleMagnusAITurn(fenBeforeHuman, humanMoveResult) {
     let pre = preHumanEval?.fen === fenBeforeHuman ? preHumanEval : null;
     if (!pre && preHumanEvalPromise) {
       const resolved = await preHumanEvalPromise;
+      if (epoch !== gameEpoch) return;
       if (resolved?.fen === fenBeforeHuman) pre = resolved;
     }
     if (!pre) {
       const res = await runStockfishSearch(fenBeforeHuman, { depth: 10, multipv: 1 });
+      if (epoch !== gameEpoch) return;
       const top = res.candidates[0];
       pre = {
         fen: fenBeforeHuman,
@@ -388,12 +397,13 @@ async function handleMagnusAITurn(fenBeforeHuman, humanMoveResult) {
     const motifs = detectPositionMotifs(fenAfterHuman, humanMoveResult);
 
     if (chess.isGameOver()) {
-      aiThinking = false;
       return;
     }
 
     // 2. Analyze human's move + get top 3 candidates for Master Ammar in one search
     const postSearch = await runStockfishSearch(fenAfterHuman, { depth: 12, multipv: 3 });
+    if (epoch !== gameEpoch || !localAIMode || chess.turn() !== "b" || chess.isGameOver()) return;
+
     const postTop = postSearch.candidates[0];
     const humanUci = humanMoveResult
       ? `${humanMoveResult.from}${humanMoveResult.to}${humanMoveResult.promotion || ""}`
@@ -419,14 +429,13 @@ async function handleMagnusAITurn(fenBeforeHuman, humanMoveResult) {
 
     if (magnusMove && localAIMode && chess.turn() === "b" && !chess.isGameOver()) {
       await new Promise((r) => setTimeout(r, 220));
-      if (localAIMode && chess.turn() === "b") {
-        applyMoveLocally(magnusMove, { emitGameOver: true });
-        tryExecutePremove();
-      }
+      if (epoch !== gameEpoch || !localAIMode || chess.turn() !== "b" || chess.isGameOver()) return;
+      applyMoveLocally(magnusMove, { emitGameOver: true });
+      tryExecutePremove();
     }
 
     // 4. Ask Gemini Magnus Coach in background without blocking board input
-    if (localAIMode) {
+    if (localAIMode && epoch === gameEpoch) {
       fetchCoachComment({
         fen: fenAfterHuman,
         yourMove: humanMoveResult?.san,
@@ -436,11 +445,11 @@ async function handleMagnusAITurn(fenBeforeHuman, humanMoveResult) {
         cpLoss: grade.cpLoss,
         evalText: grade.evalText,
         motifs,
-      });
+      }, epoch);
       schedulePreHumanEval();
     }
   } finally {
-    aiThinking = false;
+    if (epoch === gameEpoch) aiThinking = false;
   }
 }
 
@@ -455,17 +464,20 @@ async function maybeTriggerAIMove() {
   ) {
     return;
   }
+  const epoch = gameEpoch;
   aiThinking = true;
   try {
     const fen = chess.fen();
     const depth = Math.min(18, Math.max(4, latestMeta.aiDifficulty || 12));
     const postSearch = await runStockfishSearch(fen, { depth, multipv: 3 });
+    if (epoch !== gameEpoch || latestMeta?.state !== "playing" || chess.turn() !== "b") return;
 
     // Grade student's move & deliver coaching in room AI matches too
     if (lastRoomHumanTurn && magnusCoachCard) {
       let pre = preHumanEval?.fen === lastRoomHumanTurn.fenBefore ? preHumanEval : null;
       if (!pre && preHumanEvalPromise) {
         const resolved = await preHumanEvalPromise;
+        if (epoch !== gameEpoch) return;
         if (resolved?.fen === lastRoomHumanTurn.fenBefore) pre = resolved;
       }
       if (pre) {
@@ -483,24 +495,24 @@ async function maybeTriggerAIMove() {
           classification: grade.classification,
           cpLoss: grade.cpLoss,
         };
+        const humanSan = lastRoomHumanTurn.result?.san;
+        lastRoomHumanTurn = null;
+
         if (chosen && latestMeta?.state === "playing" && chess.turn() === "b") {
-          setTimeout(() => {
-            if (latestMeta?.state === "playing" && chess.turn() === "b") {
-              socket?.emit("aiMove", chosen);
-            }
-          }, 240);
+          await new Promise((r) => setTimeout(r, 240));
+          if (epoch !== gameEpoch || latestMeta?.state !== "playing" || chess.turn() !== "b") return;
+          socket?.emit("aiMove", chosen);
         }
         fetchCoachComment({
           fen,
-          yourMove: lastRoomHumanTurn.result?.san,
+          yourMove: humanSan,
           bestMove: pre.bestSan,
           magnusMove: chosen?.san || null,
           classification: grade.classification,
           cpLoss: grade.cpLoss,
           evalText: grade.evalText,
           motifs,
-        });
-        lastRoomHumanTurn = null;
+        }, epoch);
         return;
       }
     }
@@ -508,14 +520,12 @@ async function maybeTriggerAIMove() {
     const bookMove = pickMagnusBookMove(fen);
     const chosen = bookMove || selectMagnusMove(fen, postSearch.candidates);
     if (chosen && latestMeta?.state === "playing" && chess.turn() === "b") {
-      setTimeout(() => {
-        if (latestMeta?.state === "playing" && chess.turn() === "b") {
-          socket?.emit("aiMove", chosen);
-        }
-      }, 240);
+      await new Promise((r) => setTimeout(r, 240));
+      if (epoch !== gameEpoch || latestMeta?.state !== "playing" || chess.turn() !== "b") return;
+      socket?.emit("aiMove", chosen);
     }
   } finally {
-    aiThinking = false;
+    if (epoch === gameEpoch) aiThinking = false;
   }
 }
 
@@ -1319,8 +1329,11 @@ function applyMoveLocally(move, { emitGameOver = false } = {}) {
   lastMove = move;
   drawBanner?.classList.add("hidden");
 
+  const isCheck = chess.isCheck() && !chess.isCheckmate();
   if (result) {
-    if (result.flags?.includes("k") || result.flags?.includes("q")) {
+    if (isCheck) {
+      playSound("check");
+    } else if (result.flags?.includes("k") || result.flags?.includes("q")) {
       playSound("castle");
     } else if (result.captured) {
       playSound("capture");
@@ -1333,8 +1346,7 @@ function applyMoveLocally(move, { emitGameOver = false } = {}) {
   renderBoard(result);
   updateGameUI();
 
-  if (chess.isCheck() && !chess.isCheckmate()) {
-    playSound("check");
+  if (isCheck) {
     triggerCheckAnimation();
   }
 
@@ -1795,11 +1807,15 @@ function attachSocketListeners() {
         gameId: status.gameId,
       });
     } else if (status.type === "reset") {
+      gameEpoch += 1;
+      coachSeq += 1;
       document.getElementById("checkmate-overlay")?.remove();
       drawBanner?.classList.add("hidden");
       showToast(status.message, "info");
       lastMove = null;
       aiThinking = false;
+      queuedPremove = null;
+      premoveSourceSquare = null;
       clearSelection();
       resetMoveHistory();
       chess.reset();
@@ -1820,6 +1836,8 @@ btnFlip?.addEventListener("click", () => {
 });
 
 function startLocalAIMatch() {
+  gameEpoch += 1;
+  coachSeq += 1;
   localAIMode = true;
   playerRole = "w";
   isFlipped = false;
@@ -1883,7 +1901,13 @@ btnCoachHint?.addEventListener("click", () => {
 });
 
 btnCoachRetry?.addEventListener("click", () => {
-  if (!localAIMode || aiThinking) return;
+  if (!localAIMode) return;
+  if (aiThinking) {
+    showToast("Wait a moment — Master Ammar is thinking.", "info");
+    return;
+  }
+  gameEpoch += 1;
+  coachSeq += 1;
   if (chess.history().length < 2 && !(chess.turn() === "b" && chess.history().length >= 1)) {
     showToast("Play a move first before retrying.", "info");
     return;
@@ -1953,6 +1977,8 @@ btnPracticeAI?.addEventListener("click", () => {
   if (!localAIMode) {
     startLocalAIMatch();
   } else {
+    gameEpoch += 1;
+    coachSeq += 1;
     localAIMode = false;
     aiThinking = false;
     coachHighlightSquares = null;
@@ -2064,7 +2090,6 @@ const applySoundUIState = () => {
   if (soundIcon) soundIcon.innerHTML = soundEnabled ? SOUND_SVG_ON : SOUND_SVG_OFF;
   document.querySelectorAll(".sound-svg-on").forEach((el) => el.classList.toggle("hidden", !soundEnabled));
   document.querySelectorAll(".sound-svg-off").forEach((el) => el.classList.toggle("hidden", soundEnabled));
-  if (typeof Howler !== "undefined") Howler.mute(!soundEnabled);
 };
 
 btnSoundToggle?.addEventListener("click", () => {

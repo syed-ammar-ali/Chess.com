@@ -1,6 +1,6 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { Room, calculateElo } = require("../socket/roomManager");
+const { initSocketHandlers, rooms, Room, calculateElo } = require("../socket/roomManager");
 const { generateLocalCoachReply, detectOpeningFromFen } = require("../services/magnusCoach");
 
 function createMockIo() {
@@ -267,5 +267,79 @@ describe("Magnus Coach helpers", () => {
       opening,
     });
     assert.ok(msg.includes("Bc4") && msg.includes("Bb5") && msg.includes("Nf6"));
+  });
+});
+
+describe("Security & edge-case guards", () => {
+  it("rejects malformed/null moves and marks 0-move resign as aborted", async () => {
+    const io = createMockIo();
+    const room = new Room("room-sec", io, { timeControlSeconds: 0 });
+    const sw = createMockSocket("sw");
+    const sb = createMockSocket("sb");
+    room.joinGameSocket(sw, { uid: "w", displayName: "W" });
+    room.joinGameSocket(sb, { uid: "b", displayName: "B" });
+
+    room.handleMove(sw, null);
+    room.handleMove(sw, { from: 123, to: 456 });
+    room.handleMove(sw, { from: "e2", to: "e4", promotion: "k" });
+    assert.equal(sw.emitted.filter((e) => e.event === "errorMessage").length, 3);
+
+    room.handleResign(sw);
+    await new Promise((r) => setTimeout(r, 20));
+    const endEvt = io.events.find((e) => e.event === "gameStatus" && e.payload.type === "resign");
+    assert.equal(endEvt.payload.aborted, true);
+    assert.equal(endEvt.payload.gameId, null);
+    assert.equal(endEvt.payload.eloChange, null);
+    room.dispose();
+    rooms.delete(room.id);
+  });
+
+  it("handles null socket payloads, blocks guest room joins, and prevents self-matching", () => {
+    let connHandler = null;
+    const mockIo = {
+      use() {},
+      on(evt, fn) {
+        if (evt === "connection") connHandler = fn;
+      },
+      to() {
+        return { emit() {} };
+      },
+      sockets: { sockets: new Map() },
+    };
+    initSocketHandlers(mockIo);
+
+    const makeSocket = (id, user = null) => {
+      const handlers = {};
+      const sock = createMockSocket(id);
+      sock.user = user;
+      sock.on = (e, fn) => { handlers[e] = fn; };
+      sock.emitHandler = (e, arg) => handlers[e]?.(arg);
+      connHandler(sock);
+      return sock;
+    };
+
+    // Unauthenticated guest cannot crash handlers with null or join private rooms
+    const guest = makeSocket("g1", null);
+    assert.doesNotThrow(() => {
+      guest.emitHandler("quickMatch", null);
+      guest.emitHandler("createRoom", null);
+      guest.emitHandler("createAIGame", null);
+      guest.emitHandler("joinRoom", null);
+      guest.emitHandler("respondDraw", null);
+    });
+    guest.emitHandler("joinRoom", { roomId: "some-private-room" });
+    assert.ok(guest.emitted.some((e) => e.event === "errorMessage" && e.payload.includes("Authentication")));
+
+    // Authenticated user in two tabs cannot match against self in quickMatch
+    const alice1 = makeSocket("a1", { uid: "alice-uid", displayName: "Alice", rating: 1200 });
+    const alice2 = makeSocket("a2", { uid: "alice-uid", displayName: "Alice", rating: 1200 });
+    alice1.emitHandler("quickMatch", { timeControl: 300 });
+    alice2.emitHandler("quickMatch", { timeControl: 300 });
+    assert.ok(!alice2.emitted.some((e) => e.event === "matched"));
+    assert.ok(alice2.emitted.some((e) => e.event === "waitingForOpponent"));
+
+    alice1.emitHandler("disconnect");
+    alice2.emitHandler("disconnect");
+    guest.emitHandler("disconnect");
   });
 });

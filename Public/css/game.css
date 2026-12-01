@@ -60,6 +60,9 @@ body.theme-midnight {
       540px
     );
   }
+  body.review-page {
+    --board-size: min(calc(100dvh - 260px), calc(100vw - 44px), 520px);
+  }
 }
 
 @media (max-width: 1023px) and (max-height: 540px) and (orientation: landscape) {

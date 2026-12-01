@@ -15,7 +15,7 @@ const evalBarWhite = document.getElementById("eval-bar-white");
 const evalScoreLabel = document.getElementById("eval-score-label");
 
 let gameData = null;
-let positions = []; // [{ fen, lastMove }]
+let positions = []; // [{ fen, lastMove, soundKind }]
 let currentStep = 0;
 let isFlipped = false;
 let autoplayTimer = null;
@@ -26,6 +26,9 @@ let initialized = false;
 let analysisEnabled = false;
 let sfWorker = null;
 let sfReady = false;
+let evalRequestId = 0;
+let activeEvalStep = -1;
+let activeEvalId = 0;
 let bestMoveSquares = null; // { from, to }
 
 const pieceSet = localStorage.getItem("pieceSet") || "cburnett";
@@ -34,8 +37,6 @@ if (savedTheme !== "classic") document.body.classList.add(`theme-${savedTheme}`)
 
 const getPieceSVG = (type, color) =>
   `https://lichess1.org/assets/piece/${pieceSet}/${color === "w" ? "w" : "b"}${type.toUpperCase()}.svg`;
-
-const moveSound = typeof Howl !== "undefined" ? new Howl({ src: ["/sounds/move.mp3"], volume: 0.65 }) : null;
 
 function initBoard() {
   boardEl.innerHTML = "";
@@ -48,7 +49,7 @@ function initBoard() {
   }
 }
 
-function updateSquares(lastMove) {
+function updateSquares(lastMove, checkSquare = null) {
   boardEl.querySelectorAll(".square").forEach((sq, idx) => {
     const r = Math.floor(idx / 8);
     const c = idx % 8;
@@ -57,6 +58,7 @@ function updateSquares(lastMove) {
     const notation = `${fileChar}${rankNum}`;
     sq.dataset.square = notation;
     sq.classList.toggle("last-move", !!(lastMove && (lastMove.from === notation || lastMove.to === notation)));
+    sq.classList.toggle("in-check", checkSquare === notation);
     sq.classList.toggle("best-move-from", !!(bestMoveSquares && bestMoveSquares.from === notation));
     sq.classList.toggle("best-move-to", !!(bestMoveSquares && bestMoveSquares.to === notation));
   });
@@ -72,7 +74,9 @@ function ensureStockfish() {
       evaluateCurrentPosition();
       return;
     }
-    if (!analysisEnabled || !positions[currentStep]) return;
+    if (!analysisEnabled || activeEvalStep !== currentStep || activeEvalId !== evalRequestId || !positions[currentStep]) {
+      return;
+    }
 
     const turn = new Chess(positions[currentStep].fen).turn();
     const flipSign = turn === "w" ? 1 : -1;
@@ -98,8 +102,9 @@ function ensureStockfish() {
       const uci = line.split(" ")[1];
       if (uci && uci !== "(none)") {
         bestMoveSquares = { from: uci.slice(0, 2), to: uci.slice(2, 4) };
-        updateSquares(positions[currentStep].lastMove);
-        bestMoveReadout.textContent = `Best: ${uci.slice(0, 2)} → ${uci.slice(2, 4)}`;
+        const snap = positions[currentStep];
+        updateSquares(snap.lastMove, snap.checkSquare);
+        bestMoveReadout.textContent = `Best: ${uci.slice(0, 2)} -> ${uci.slice(2, 4)}`;
       }
     }
   };
@@ -110,6 +115,9 @@ function ensureStockfish() {
 function evaluateCurrentPosition() {
   if (!analysisEnabled || !sfWorker || !sfReady || !positions[currentStep]) return;
   bestMoveSquares = null;
+  evalRequestId += 1;
+  activeEvalId = evalRequestId;
+  activeEvalStep = currentStep;
   bestMoveReadout.textContent = "Calculating...";
   sfWorker.postMessage("stop");
   sfWorker.postMessage(`position fen ${positions[currentStep].fen}`);
@@ -127,9 +135,11 @@ function renderStep(stepIndex, silent = false) {
   bestMoveSquares = null;
   const snap = positions[currentStep];
   const chess = new Chess(snap.fen);
-  updateSquares(snap.lastMove);
+  updateSquares(snap.lastMove, snap.checkSquare);
 
-  if (!silent && currentStep > 0) playChessSound("move");
+  if (!silent && currentStep > 0) {
+    playChessSound(snap.soundKind || "move");
+  }
 
   const newPieces = [];
   chess.board().forEach((row, ri) => {
@@ -139,16 +149,31 @@ function renderStep(stepIndex, silent = false) {
   });
 
   const matched = new Set();
+  // Pass 1: exact square, type, color
   newPieces.forEach((np) => {
     const dom = pieceElements.find(
       (d) => !matched.has(d) && d.dataset.square === np.square && d.dataset.type === np.type && d.dataset.color === np.color
     );
     if (dom) { np.element = dom; matched.add(dom); }
   });
+  // Pass 2: moved same type & color
   newPieces.forEach((np) => {
     if (!np.element) {
       const dom = pieceElements.find((d) => !matched.has(d) && d.dataset.type === np.type && d.dataset.color === np.color);
       if (dom) { np.element = dom; matched.add(dom); dom.dataset.square = np.square; }
+    }
+  });
+  // Pass 3: promoted/demoted piece transformation across forward/backward steps
+  newPieces.forEach((np) => {
+    if (!np.element) {
+      const dom = pieceElements.find((d) => !matched.has(d) && d.dataset.color === np.color);
+      if (dom) {
+        np.element = dom;
+        matched.add(dom);
+        dom.dataset.square = np.square;
+        dom.dataset.type = np.type;
+        dom.style.backgroundImage = `url('${getPieceSVG(np.type, np.color)}')`;
+      }
     }
   });
 
@@ -204,23 +229,42 @@ function renderMoveTable(moves) {
   for (let i = 0; i < moves.length; i += 2) {
     const tr = document.createElement("tr");
     const moveNum = Math.floor(i / 2) + 1;
-    const whiteBtn = `<button data-move-idx="${i + 1}" class="px-2 py-1 rounded hover:bg-zinc-800 text-left w-full font-semibold cursor-pointer">${moves[i]}</button>`;
-    const blackBtn = moves[i + 1]
-      ? `<button data-move-idx="${i + 2}" class="px-2 py-1 rounded hover:bg-zinc-800 text-left w-full font-semibold cursor-pointer">${moves[i + 1]}</button>`
-      : "";
-    tr.innerHTML = `
-      <td class="w-10 text-zinc-500 font-bold py-0.5">${moveNum}.</td>
-      <td class="py-0.5">${whiteBtn}</td>
-      <td class="py-0.5">${blackBtn}</td>
-    `;
+
+    const numTd = document.createElement("td");
+    numTd.className = "w-10 text-[#8c929c] font-bold py-0.5";
+    numTd.textContent = `${moveNum}.`;
+
+    const wTd = document.createElement("td");
+    wTd.className = "py-0.5";
+    const wBtn = document.createElement("button");
+    wBtn.dataset.moveIdx = String(i + 1);
+    wBtn.className = "px-2 py-1 rounded hover:bg-[#202327] text-left w-full font-semibold cursor-pointer";
+    wBtn.textContent = moves[i];
+    wBtn.addEventListener("click", () => {
+      stopAutoplay();
+      renderStep(i + 1);
+    });
+    wTd.appendChild(wBtn);
+
+    const bTd = document.createElement("td");
+    bTd.className = "py-0.5";
+    if (moves[i + 1]) {
+      const bBtn = document.createElement("button");
+      bBtn.dataset.moveIdx = String(i + 2);
+      bBtn.className = "px-2 py-1 rounded hover:bg-[#202327] text-left w-full font-semibold cursor-pointer";
+      bBtn.textContent = moves[i + 1];
+      bBtn.addEventListener("click", () => {
+        stopAutoplay();
+        renderStep(i + 2);
+      });
+      bTd.appendChild(bBtn);
+    }
+
+    tr.appendChild(numTd);
+    tr.appendChild(wTd);
+    tr.appendChild(bTd);
     movesBody.appendChild(tr);
   }
-  movesBody.querySelectorAll("[data-move-idx]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      stopAutoplay();
-      renderStep(Number(btn.dataset.moveIdx));
-    });
-  });
 }
 
 function stopAutoplay() {
@@ -257,9 +301,28 @@ btnToggleAnalysis?.addEventListener("click", () => {
     btnToggleAnalysis.textContent = "Enable Eval";
     bestMoveReadout.textContent = "Analysis off";
     bestMoveSquares = null;
-    if (positions[currentStep]) updateSquares(positions[currentStep].lastMove);
+    sfWorker?.postMessage("stop");
+    if (positions[currentStep]) {
+      const snap = positions[currentStep];
+      updateSquares(snap.lastMove, snap.checkSquare);
+    }
   }
 });
+
+function findCheckSquare(chess) {
+  if (!chess.isCheck()) return null;
+  const checkedTurn = chess.turn();
+  const board = chess.board();
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const p = board[r][c];
+      if (p && p.type === "k" && p.color === checkedTurn) {
+        return `${String.fromCharCode(97 + c)}${8 - r}`;
+      }
+    }
+  }
+  return null;
+}
 
 window.addEventListener("authReady", async () => {
   try {
@@ -272,15 +335,33 @@ window.addEventListener("authReady", async () => {
 
     document.getElementById("review-white-name").textContent = `${gameData.white?.displayName || "White"} (${gameData.white?.rating || 1200})`;
     document.getElementById("review-black-name").textContent = `${gameData.black?.displayName || "Black"} (${gameData.black?.rating || 1200})`;
-    document.getElementById("review-result-badge").textContent = `${gameData.result?.toUpperCase()} (${gameData.resultReason || ""})`;
+    document.getElementById("review-result-badge").textContent = `${(gameData.result || "").toUpperCase()} (${gameData.resultReason || ""})`;
     document.getElementById("review-opening").textContent = gameData.opening || "";
     document.getElementById("review-meta-sub").textContent = `${gameData.moves?.length || 0} moves`;
 
     const replayChess = new Chess();
-    positions = [{ fen: replayChess.fen(), lastMove: null }];
+    positions = [{ fen: replayChess.fen(), lastMove: null, checkSquare: null, soundKind: "move" }];
     for (const san of gameData.moves || []) {
-      const m = replayChess.move(san);
-      positions.push({ fen: replayChess.fen(), lastMove: { from: m.from, to: m.to } });
+      let m = null;
+      try {
+        m = replayChess.move(san);
+      } catch {
+        m = null;
+      }
+      if (!m) break;
+      const soundKind = replayChess.isCheck()
+        ? "check"
+        : m.flags?.includes("k") || m.flags?.includes("q")
+          ? "castle"
+          : m.captured
+            ? "capture"
+            : "move";
+      positions.push({
+        fen: replayChess.fen(),
+        lastMove: { from: m.from, to: m.to },
+        checkSquare: findCheckSquare(replayChess),
+        soundKind,
+      });
     }
 
     renderMoveTable(gameData.moves || []);
