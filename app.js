@@ -10,8 +10,38 @@ const { initSocketHandlers } = require("./socket/roomManager");
 const { askGeminiMagnusCoach } = require("./services/magnusCoach");
 
 const app = express();
+app.set("trust proxy", 1);
 const server = http.createServer(app);
 const io = socket(server);
+
+// Simple sliding-window per-IP rate limiter for AI endpoints
+function createRateLimiter({ windowMs = 60_000, maxRequests = 30 } = {}) {
+  const hits = new Map();
+  const cleanup = setInterval(() => {
+    const cutoff = Date.now() - windowMs;
+    for (const [ip, timestamps] of hits.entries()) {
+      const fresh = timestamps.filter((t) => t > cutoff);
+      if (fresh.length) hits.set(ip, fresh);
+      else hits.delete(ip);
+    }
+  }, windowMs);
+  cleanup.unref?.();
+
+  return (req, res, next) => {
+    const ip = req.ip || req.socket?.remoteAddress || "unknown";
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    const recent = (hits.get(ip) || []).filter((t) => t > cutoff);
+    if (recent.length >= maxRequests) {
+      return res.status(429).json({ error: "Too many coach requests. Wait a few seconds." });
+    }
+    recent.push(now);
+    hits.set(ip, recent);
+    return next();
+  };
+}
+
+const coachLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 30 });
 
 const firebaseConfig = {
   apiKey: process.env.FIREBASE_API_KEY,
@@ -76,8 +106,13 @@ app.get("/api/game/:gameId", requireAuth, async (req, res) => {
   }
 });
 
+// Health check for hosting platforms (Railway/Render)
+app.get("/health", (req, res) => {
+  res.json({ ok: true, firestore: hasServiceAccount });
+});
+
 // Magnus Coach LLM endpoint (uses Gemini Free Tier with automatic local fallback)
-app.post("/api/coach", async (req, res) => {
+app.post("/api/coach", coachLimiter, async (req, res) => {
   try {
     const body = req.body || {};
     if (typeof body.question === "string" && body.question.length > 400) {

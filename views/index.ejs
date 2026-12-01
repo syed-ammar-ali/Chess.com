@@ -152,9 +152,9 @@
           <a href="/lobby" class="w-8 h-8 rounded-md bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] flex items-center justify-center shrink-0 transition" title="Back to Lobby">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#81b64c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19h14"/><path d="M7 16h10l1-8-3 2-3-5-3 5-3-2 1 8Z"/></svg>
           </a>
-          <div class="min-w-0">
-            <h1 class="font-bold text-sm leading-tight tracking-tight text-[#edeae4] whitespace-nowrap">Chess Master</h1>
-            <p class="text-[11px] text-[#8c929c] whitespace-nowrap">Practice Table</p>
+          <div class="min-w-0 overflow-hidden">
+            <h1 class="font-bold text-sm leading-tight tracking-tight text-[#edeae4] truncate">Chess Master</h1>
+            <p class="text-[11px] text-[#8c929c] truncate">Practice Table</p>
           </div>
         </div>
 
@@ -213,6 +213,10 @@
 
       <!-- Match Status -->
       <div class="border border-[#2a2e33] bg-[#141518] rounded-md p-2.5">
+        <div class="flex items-center justify-between mb-1.5 gap-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-[#8c929c]">Status</span>
+          <span id="opening-badge" class="hidden text-[10px] font-semibold px-2 py-0.5 rounded bg-[#202327] text-[#d4a345] border border-[#2a2e33] truncate max-w-[210px]"></span>
+        </div>
         <div id="status-banner" class="p-2 rounded bg-[#202327] border border-[#2a2e33] text-xs font-medium flex items-center gap-2 text-[#edeae4]">
           <span id="status-icon" class="w-4 h-4 shrink-0"></span>
           <span id="status-text">White to move</span>

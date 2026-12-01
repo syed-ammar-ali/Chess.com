@@ -1,11 +1,11 @@
 {
   "name": "Chess Master",
   "short_name": "Chess Master",
-  "description": "Fast, animated realtime multiplayer chess with AI, clocks, and match history.",
+  "description": "Fast, animated realtime multiplayer chess with Stockfish AI, clocks, and match history.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#09090b",
-  "theme_color": "#059669",
+  "background_color": "#111214",
+  "theme_color": "#111214",
   "icons": [
     {
       "src": "/images/icon.svg",

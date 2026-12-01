@@ -80,8 +80,10 @@ let isFlipped = false;
 let selectedSquare = null;
 let legalMoves = [];
 let lastMove = null;
-let soundEnabled = true;
+let soundEnabled = localStorage.getItem("soundEnabled") !== "false";
 let pendingPromotion = null;
+let queuedPremove = null; // { from, to }
+let premoveSourceSquare = null;
 let isBoardInitialized = false;
 let pieceElements = [];
 let latestMeta = null;
@@ -347,6 +349,10 @@ async function fetchCoachComment(payload) {
       body: JSON.stringify(payload),
     });
     const data = await res.json();
+    if (data?.opening && localAIMode && latestMeta && latestMeta.opening !== data.opening) {
+      latestMeta.opening = data.opening;
+      updateGameUI();
+    }
     if (data?.text) {
       setCoachText(data.text);
     }
@@ -415,6 +421,7 @@ async function handleMagnusAITurn(fenBeforeHuman, humanMoveResult) {
       await new Promise((r) => setTimeout(r, 220));
       if (localAIMode && chess.turn() === "b") {
         applyMoveLocally(magnusMove, { emitGameOver: true });
+        tryExecutePremove();
       }
     }
 
@@ -664,8 +671,9 @@ function attachPiecePointerDrag(el) {
   el.addEventListener("pointerdown", (downEvt) => {
     if (downEvt.pointerType === "mouse" && downEvt.button !== 0) return;
     const fromSquare = el.dataset.square;
-    const canMove = playerRole === el.dataset.color && chess.turn() === playerRole;
-    if (!canMove || !fromSquare) return;
+    const isMyPiece = playerRole && playerRole === el.dataset.color && !chess.isGameOver();
+    if (!isMyPiece || !fromSquare) return;
+    const isPremoveDrag = chess.turn() !== playerRole;
 
     const startX = downEvt.clientX;
     const startY = downEvt.clientY;
@@ -705,7 +713,12 @@ function attachPiecePointerDrag(el) {
       if (!dragging) {
         if (Math.hypot(dx, dy) < 6) return;
         dragging = true;
-        selectSquare(fromSquare);
+        if (isPremoveDrag) {
+          premoveSourceSquare = fromSquare;
+          renderBoard();
+        } else {
+          selectSquare(fromSquare);
+        }
 
         const sqRect = boardElement.getBoundingClientRect();
         const sqSize = (sqRect.width / 8) * (isTouch ? 1.24 : 1.12);
@@ -727,7 +740,8 @@ function attachPiecePointerDrag(el) {
           boardElement.querySelector(`[data-square="${hoveredSquare}"]`)?.classList.remove("drag-target");
         }
         hoveredSquare = targetSq;
-        if (hoveredSquare && legalMoves.some((m) => m.to === hoveredSquare)) {
+        const highlightOk = hoveredSquare && (isPremoveDrag ? hoveredSquare !== fromSquare : legalMoves.some((m) => m.to === hoveredSquare));
+        if (highlightOk) {
           boardElement.querySelector(`[data-square="${hoveredSquare}"]`)?.classList.add("drag-target");
         }
       }
@@ -741,6 +755,16 @@ function attachPiecePointerDrag(el) {
       const targetSq = getSquareAtClientPoint(upEvt.clientX, upEvt.clientY + yOffset);
       cleanup();
       suppressClickUntil = Date.now() + 90;
+
+      if (isPremoveDrag) {
+        if (targetSq && targetSq !== fromSquare) {
+          setPremove(fromSquare, targetSq);
+        } else {
+          premoveSourceSquare = null;
+          renderBoard();
+        }
+        return;
+      }
 
       if (targetSq && targetSq !== fromSquare) {
         if (legalMoves.some((m) => m.to === targetSq)) {
@@ -855,10 +879,24 @@ const renderBoard = (moveResult = null) => {
   const squares = boardElement.querySelectorAll(".square");
   squares.forEach((sq) => {
     const squareNotation = sq.dataset.square;
-    sq.classList.remove("last-move", "selected", "in-check", "best-move-from", "best-move-to");
+    sq.classList.remove(
+      "last-move",
+      "selected",
+      "in-check",
+      "best-move-from",
+      "best-move-to",
+      "premove-from",
+      "premove-to"
+    );
 
     if (lastMove && (lastMove.from === squareNotation || lastMove.to === squareNotation)) {
       sq.classList.add("last-move");
+    }
+    if (queuedPremove?.from === squareNotation) {
+      sq.classList.add("premove-from");
+    }
+    if (queuedPremove?.to === squareNotation) {
+      sq.classList.add("premove-to");
     }
     if (coachHighlightSquares?.from === squareNotation) {
       sq.classList.add("best-move-from");
@@ -866,7 +904,7 @@ const renderBoard = (moveResult = null) => {
     if (coachHighlightSquares?.to === squareNotation) {
       sq.classList.add("best-move-to");
     }
-    if (selectedSquare === squareNotation) {
+    if (selectedSquare === squareNotation || premoveSourceSquare === squareNotation) {
       sq.classList.add("selected");
     }
     if (checkKingSquare === squareNotation) {
@@ -1073,11 +1111,74 @@ const renderBoard = (moveResult = null) => {
   updateCapturedPieces();
 };
 
+function setPremove(from, to) {
+  if (!from || !to || from === to) return;
+  queuedPremove = { from, to };
+  premoveSourceSquare = null;
+  renderBoard();
+}
+
+function clearPremove() {
+  if (!queuedPremove && !premoveSourceSquare) return;
+  queuedPremove = null;
+  premoveSourceSquare = null;
+  renderBoard();
+}
+
+function tryExecutePremove() {
+  if (!queuedPremove || !playerRole || chess.turn() !== playerRole || chess.isGameOver()) {
+    return false;
+  }
+  const { from, to } = queuedPremove;
+  queuedPremove = null;
+  premoveSourceSquare = null;
+
+  const piece = chess.get(from);
+  if (!piece || piece.color !== playerRole) {
+    renderBoard();
+    return false;
+  }
+
+  const legal = chess.moves({ square: from, verbose: true }).find((m) => m.to === to);
+  if (!legal) {
+    renderBoard();
+    return false;
+  }
+
+  const targetRank = parseInt(to[1], 10);
+  const needsPromo =
+    piece.type === "p" &&
+    ((piece.color === "w" && targetRank === 8) || (piece.color === "b" && targetRank === 1));
+
+  setTimeout(() => {
+    if (playerRole === chess.turn() && !chess.isGameOver()) {
+      sendMove(needsPromo ? { from, to, promotion: "q" } : { from, to });
+    }
+  }, 35);
+  return true;
+}
+
 const handleSquareClick = (squareNotation) => {
-  if (!playerRole || chess.turn() !== playerRole) {
-    if (playerRole && chess.turn() !== playerRole) {
-      showToast("Wait for your turn!", "warning");
-      playSound("error");
+  if (!playerRole) return;
+
+  // Queue or cancel premove when waiting for opponent's move
+  if (chess.turn() !== playerRole && !chess.isGameOver()) {
+    if (premoveSourceSquare) {
+      if (premoveSourceSquare === squareNotation) {
+        clearPremove();
+      } else {
+        setPremove(premoveSourceSquare, squareNotation);
+      }
+      return;
+    }
+    if (queuedPremove) {
+      clearPremove();
+      return;
+    }
+    const piece = chess.get(squareNotation);
+    if (piece && piece.color === playerRole) {
+      premoveSourceSquare = squareNotation;
+      renderBoard();
     }
     return;
   }
@@ -1238,6 +1339,8 @@ function applyMoveLocally(move, { emitGameOver = false } = {}) {
   }
 
   if (emitGameOver && chess.isGameOver()) {
+    queuedPremove = null;
+    premoveSourceSquare = null;
     playSound("end");
     if (chess.isCheckmate()) {
       const winner = chess.turn() === "w" ? "Master Ammar" : "You";
@@ -1254,6 +1357,10 @@ function applyMoveLocally(move, { emitGameOver = false } = {}) {
       });
     }
     return result;
+  }
+
+  if (!localAIMode) {
+    tryExecutePremove();
   }
 
   maybeTriggerAIMove();
@@ -1439,6 +1546,7 @@ function syncMovesFromServer(meta) {
   }
   lastMove = meta.lastMove || null;
   renderBoard();
+  tryExecutePremove();
 }
 
 const formatClock = (seconds) => {
@@ -1721,6 +1829,8 @@ function startLocalAIMatch() {
   preHumanEvalPromise = null;
   lastCoachState = null;
   coachHighlightSquares = null;
+  queuedPremove = null;
+  premoveSourceSquare = null;
   accuracySamples = [];
   stockfishWorker?.postMessage("stop");
   clearSelection();
@@ -1846,6 +1956,8 @@ btnPracticeAI?.addEventListener("click", () => {
     localAIMode = false;
     aiThinking = false;
     coachHighlightSquares = null;
+    queuedPremove = null;
+    premoveSourceSquare = null;
     stockfishWorker?.postMessage("stop");
     playerRole = onlineRoleBackup;
     isFlipped = playerRole === "b";
@@ -1862,10 +1974,14 @@ btnPracticeAI?.addEventListener("click", () => {
     magnusCoachCard?.classList.add("hidden");
     document.getElementById("mobile-coach-strip")?.classList.add("hidden");
     quickTipsCard?.classList.remove("hidden");
-    socket?.emit("joinRoom", { roomId: null });
+    if (socket) {
+      socket.emit("joinRoom", { roomId: null });
+    } else {
+      connectSocket();
+    }
     renderBoard();
     updateGameUI();
-    showToast("Switched back to 2-player practice room.", "info");
+    showToast("Switched to open 2-player practice room.", "info");
   }
 });
 
@@ -1943,13 +2059,25 @@ btnCopyInvite?.addEventListener("click", async () => {
 const SOUND_SVG_ON = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
 const SOUND_SVG_OFF = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>';
 
-btnSoundToggle?.addEventListener("click", () => {
-  soundEnabled = !soundEnabled;
+const applySoundUIState = () => {
+  localStorage.setItem("soundEnabled", soundEnabled ? "true" : "false");
   if (soundIcon) soundIcon.innerHTML = soundEnabled ? SOUND_SVG_ON : SOUND_SVG_OFF;
   document.querySelectorAll(".sound-svg-on").forEach((el) => el.classList.toggle("hidden", !soundEnabled));
   document.querySelectorAll(".sound-svg-off").forEach((el) => el.classList.toggle("hidden", soundEnabled));
   if (typeof Howler !== "undefined") Howler.mute(!soundEnabled);
+};
+
+btnSoundToggle?.addEventListener("click", () => {
+  soundEnabled = !soundEnabled;
+  applySoundUIState();
   showToast(soundEnabled ? "Sound on" : "Sound muted", "info");
+});
+
+boardElement?.addEventListener("contextmenu", (e) => {
+  if (queuedPremove || premoveSourceSquare) {
+    e.preventDefault();
+    clearPremove();
+  }
 });
 
 // Mobile Drawer / Bottom Sheet & Proxy Action Dock Wiring
@@ -1994,6 +2122,8 @@ window.addEventListener("keydown", (e) => {
     if (pendingPromotion) {
       cancelPromotionModal();
     } else {
+      queuedPremove = null;
+      premoveSourceSquare = null;
       clearSelection();
       renderBoard();
     }
@@ -2041,14 +2171,15 @@ document.querySelectorAll("[data-quick-chat]").forEach((btn) => {
   btn.addEventListener("click", () => sendChatText(btn.dataset.quickChat));
 });
 
-// Initialize visuals immediately
+// Initialize visuals & saved preferences immediately
 applyBoardTheme(currentTheme);
 applyPieceSet(currentPieceSet);
 applyAnimSpeed(currentAnimSpeed);
+applySoundUIState();
 renderBoard();
 updateGameUI();
 
-// Connect Socket.IO (authenticated rooms wait for Firebase token; /play connects immediately)
+// Connect Socket.IO on authenticated match rooms; /play defaults cleanly to solo Master Ammar table
 function connectSocket() {
   if (socket) return;
   socket = io({ auth: { token: window.__firebaseToken || null } });
@@ -2062,5 +2193,5 @@ if (window.requireRoomAuth) {
     window.addEventListener("authReady", connectSocket, { once: true });
   }
 } else {
-  connectSocket();
+  startLocalAIMatch();
 }
