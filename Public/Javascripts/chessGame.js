@@ -1,5 +1,6 @@
 import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
 import { animate, spring } from "https://cdn.jsdelivr.net/npm/animejs@4.5.0/dist/bundles/anime.esm.min.js";
+import { playChessSound, unlockAudioOnGesture } from "/Javascripts/chessAudio.js";
 import {
   pickMagnusBookMove,
   selectMagnusMove,
@@ -7,6 +8,8 @@ import {
   gradeHumanMove,
   detectPositionMotifs,
 } from "/Javascripts/magnusEngine.js";
+
+unlockAudioOnGesture();
 
 // Initialize Chess engine (v1.4.0 matching server)
 const chess = new Chess();
@@ -152,56 +155,49 @@ const applyPieceSet = (set) => {
   updateGameUI();
 };
 
-// Howler.js Sound Engine
-const sounds = typeof Howl !== "undefined"
-  ? {
-      move: new Howl({ src: ["/sounds/move.mp3"], volume: 0.75 }),
-      capture: new Howl({ src: ["/sounds/capture.mp3"], volume: 0.85 }),
-      check: new Howl({ src: ["/sounds/check.mp3"], volume: 0.8 }),
-      castle: new Howl({ src: ["/sounds/castle.mp3"], volume: 0.75 }),
-      end: new Howl({ src: ["/sounds/game-end.mp3"], volume: 0.7 }),
-      error: new Howl({ src: ["/sounds/error.mp3"], volume: 0.5 }),
-    }
-  : {};
-
+// Acoustic Wooden Audio & Mobile Haptics
 const playSound = (name) => {
-  if (!soundEnabled) return;
-  sounds[name]?.play();
+  playChessSound(name, { enabled: soundEnabled, haptic: true });
 };
 
-// Toast Notifications
+// Toast Notifications (Crisp Token Borders, No Emojis)
 function showToast(message, type = "info") {
-  const bgColors = {
-    info: "bg-zinc-800/95 border-zinc-700 text-zinc-100",
-    success: "bg-emerald-950/90 border-emerald-600/50 text-emerald-100",
-    warning: "bg-amber-950/90 border-amber-600/50 text-amber-100",
-    error: "bg-rose-950/90 border-rose-600/50 text-rose-100",
+  const styles = {
+    info: "bg-[#181a1d] border-[#2a2e33] text-[#edeae4]",
+    success: "bg-[#1b2816] border-[#6b993f] text-[#edf5e4]",
+    warning: "bg-[#2b2314] border-[#d4a345] text-[#f7e6bf]",
+    error: "bg-[#311719] border-[#d94f4f] text-[#fca5a5]",
   };
-  const icons = { info: "ℹ️", success: "🎉", warning: "⚠️", error: "❌" };
+  const dotColors = {
+    info: "bg-[#8c929c]",
+    success: "bg-[#81b64c]",
+    warning: "bg-[#d4a345]",
+    error: "bg-[#d94f4f]",
+  };
 
   const toast = document.createElement("div");
-  toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border shadow-xl text-xs font-medium opacity-0 ${bgColors[type] || bgColors.info}`;
-  toast.innerHTML = `<span class="text-base">${icons[type] || icons.info}</span><span class="flex-1"></span>`;
+  toast.className = `pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded-md border shadow-xl text-xs font-medium opacity-0 ${styles[type] || styles.info}`;
+  toast.innerHTML = `<span class="w-2 h-2 rounded-full shrink-0 ${dotColors[type] || dotColors.info}"></span><span class="flex-1"></span>`;
   toast.querySelector("span.flex-1").textContent = message;
 
   toastContainer.appendChild(toast);
 
   animate(toast, {
     opacity: [0, 1],
-    translateY: [14, 0],
-    duration: 240,
+    translateY: [10, 0],
+    duration: 200,
     ease: "outCubic",
   });
 
   setTimeout(() => {
     animate(toast, {
       opacity: [1, 0],
-      translateY: [0, 12],
-      duration: 220,
+      translateY: [0, 8],
+      duration: 180,
       ease: "inCubic",
       onComplete: () => toast.remove(),
     });
-  }, 4200);
+  }, 3600);
 }
 
 // Stockfish Web Worker (Queue-based for MultiPV + Magnus Coach + Room AI)
@@ -303,30 +299,47 @@ function schedulePreHumanEval() {
   });
 }
 
+function setCoachText(text) {
+  if (coachMessageEl) coachMessageEl.textContent = text;
+  const mobileLine = document.getElementById("mobile-coach-line");
+  if (mobileLine) mobileLine.textContent = text;
+}
+
 function updateCoachBadgeUI(classification, cpLoss) {
   if (!coachMoveBadge || !coachAccuracyBadge) return;
   const styles = {
-    Best: "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30",
-    Good: "bg-sky-500/20 text-sky-300 border border-sky-500/30",
-    Inaccuracy: "bg-amber-500/20 text-amber-300 border border-amber-500/30",
-    Mistake: "bg-orange-500/20 text-orange-300 border border-orange-500/30",
-    Blunder: "bg-rose-500/25 text-rose-300 border border-rose-500/40",
+    Best: "bg-[#1b2816] text-[#81b64c] border border-[#6b993f]/50",
+    Good: "bg-[#182633] text-[#7dd3fc] border border-[#38bdf8]/40",
+    Inaccuracy: "bg-[#2b2314] text-[#d4a345] border border-[#d4a345]/50",
+    Mistake: "bg-[#301e14] text-[#fb923c] border border-[#f97316]/50",
+    Blunder: "bg-[#311719] text-[#f87171] border border-[#d94f4f]/50",
   };
-  const symbols = { Best: "★ Best", Good: "✓ Good", Inaccuracy: "?! Inaccuracy", Mistake: "? Mistake", Blunder: "?? Blunder" };
-  coachMoveBadge.textContent = symbols[classification] || classification;
-  coachMoveBadge.className = `text-[10px] font-bold px-1.5 py-0.5 rounded ${styles[classification] || "bg-zinc-800 text-zinc-200"}`;
+  const symbols = { Best: "Best", Good: "Good", Inaccuracy: "Inaccuracy", Mistake: "Mistake", Blunder: "Blunder" };
+  const label = symbols[classification] || classification;
+  const badgeClass = `text-[10px] font-bold px-1.5 py-0.5 rounded ${styles[classification] || "bg-[#202327] text-[#edeae4]"}`;
+  coachMoveBadge.textContent = label;
+  coachMoveBadge.className = badgeClass;
   coachMoveBadge.classList.remove("hidden");
+
+  const mobileBadge = document.getElementById("mobile-coach-badge");
+  if (mobileBadge) {
+    mobileBadge.textContent = label;
+    mobileBadge.className = `${badgeClass} shrink-0`;
+    mobileBadge.classList.remove("hidden");
+  }
 
   // Compute approximate accuracy score from average centipawn loss
   const moveAcc = Math.max(10, Math.min(100, Math.round(103 * Math.exp(-0.004 * (cpLoss || 0)))));
   accuracySamples.push(moveAcc);
   const avg = Math.round(accuracySamples.reduce((a, b) => a + b, 0) / accuracySamples.length);
   coachAccuracyBadge.textContent = `Acc: ${avg}%`;
+  const mobileAcc = document.getElementById("mobile-coach-acc");
+  if (mobileAcc) mobileAcc.textContent = `${avg}%`;
 }
 
 async function fetchCoachComment(payload) {
   if (!coachMessageEl) return;
-  coachMessageEl.textContent = "Master Ammar is reviewing your move...";
+  setCoachText("Master Ammar is analyzing...");
   try {
     const res = await fetch("/api/coach", {
       method: "POST",
@@ -335,10 +348,10 @@ async function fetchCoachComment(payload) {
     });
     const data = await res.json();
     if (data?.text) {
-      coachMessageEl.textContent = data.text;
+      setCoachText(data.text);
     }
   } catch {
-    coachMessageEl.textContent = "Focus on piece activity and keeping your king safe.";
+    setCoachText("Focus on piece activity and keeping your king safe.");
   }
 }
 
@@ -510,7 +523,7 @@ function spawnTileImpact(squareNotation, isCapture = false) {
   setTimeout(() => ring.remove(), 360);
 }
 
-// Capture Strike Particles & Micro-shake
+// Capture Micro-jolt (Subtle Wooden Board Impact, No Neon Fireworks)
 function spawnCaptureStrike(squareNotation) {
   const sq = boardElement.querySelector(`[data-square="${squareNotation}"]`);
   if (!sq) return;
@@ -518,57 +531,11 @@ function spawnCaptureStrike(squareNotation) {
   boardElement.classList.remove("shake-hit");
   void boardElement.offsetWidth;
   boardElement.classList.add("shake-hit");
-  setTimeout(() => boardElement.classList.remove("shake-hit"), 180);
-
-  const rect = sq.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-  const colors = ["#f59e0b", "#ef4444", "#f97316", "#fbbf24", "#ffffff"];
-  const count = 10;
-
-  for (let i = 0; i < count; i++) {
-    const p = document.createElement("div");
-    const size = 4 + Math.random() * 6;
-    const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
-    const dist = 24 + Math.random() * 44;
-    const color = colors[i % colors.length];
-
-    p.style.cssText = `
-      position: fixed;
-      width: ${size}px;
-      height: ${size}px;
-      border-radius: ${Math.random() > 0.45 ? "50%" : "2px"};
-      background: ${color};
-      left: ${cx - size / 2}px;
-      top: ${cy - size / 2}px;
-      pointer-events: none;
-      z-index: 999;
-      box-shadow: 0 0 8px ${color};
-    `;
-    document.body.appendChild(p);
-
-    animate(p, {
-      translateX: Math.cos(angle) * dist,
-      translateY: Math.sin(angle) * dist,
-      scale: [1.1, 0],
-      opacity: [1, 0],
-      duration: 300 + Math.random() * 140,
-      ease: "outExpo",
-      onComplete: () => p.remove(),
-    });
-  }
+  setTimeout(() => boardElement.classList.remove("shake-hit"), 160);
 }
 
-// Check Warning Flash & King Jolt
+// King Check Warning Jolt
 function triggerCheckAnimation() {
-  if (checkFlashOverlay) {
-    animate(checkFlashOverlay, {
-      opacity: [0.85, 0],
-      duration: 550,
-      ease: "outQuad",
-    });
-  }
-
   const kingEl = pieceElements.find(
     (e) => e.dataset.type === "k" && e.dataset.color === chess.turn()
   );
@@ -576,11 +543,11 @@ function triggerCheckAnimation() {
     kingEl.classList.remove("king-in-check");
     void kingEl.offsetWidth;
     kingEl.classList.add("king-in-check");
-    setTimeout(() => kingEl.classList.remove("king-in-check"), 540);
+    setTimeout(() => kingEl.classList.remove("king-in-check"), 520);
   }
 }
 
-// Game Over / Checkmate Celebration Overlay
+// Game Over Overlay
 function showGameOverOverlay({
   title,
   subtitle,
@@ -596,41 +563,45 @@ function showGameOverOverlay({
   if (eloChange && (eloChange.white !== 0 || eloChange.black !== 0)) {
     const myDelta = playerRole === "b" ? eloChange.black : eloChange.white;
     const sign = myDelta >= 0 ? "+" : "";
-    const deltaColor = myDelta >= 0 ? "text-emerald-400" : "text-rose-400";
-    eloHtml = `<div class="text-xs font-bold ${deltaColor} mb-2">Rating change: ${sign}${myDelta} ELO</div>`;
+    const deltaColor = myDelta >= 0 ? "text-[#81b64c]" : "text-[#d94f4f]";
+    eloHtml = `<div class="mono-num text-xs font-bold ${deltaColor} mb-2">Rating: ${sign}${myDelta} ELO</div>`;
   }
 
   const openingHtml = opening
-    ? `<div class="text-xs text-zinc-400 mb-4">${opening}</div>`
+    ? `<div class="text-xs text-[#8c929c] mb-4">${opening}</div>`
     : `<div class="mb-4"></div>`;
 
   const reviewBtnHtml = gameId
-    ? `<a href="/review/${gameId}" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition">🔍 Review</a>`
+    ? `<a href="/review/${gameId}" class="min-h-[42px] px-4 py-2 rounded-md bg-[#d4a345] hover:bg-[#dfa942] text-[#111214] font-bold text-xs flex items-center justify-center transition">Review</a>`
     : "";
 
   const lobbyBtnHtml = isRoomGame
-    ? `<a href="/lobby" class="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold text-sm border border-zinc-700 transition">🏠 Lobby</a>`
+    ? `<a href="/lobby" class="min-h-[42px] px-4 py-2 rounded-md bg-[#202327] hover:bg-[#2a2e33] text-[#edeae4] font-semibold text-xs border border-[#2a2e33] flex items-center justify-center transition">Lobby</a>`
     : "";
+
+  const badgeIcon = isCheckmate
+    ? `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#81b64c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19h14"/><path d="M7 16h10l1-8-3 2-3-5-3 5-3-2 1 8Z"/></svg>`
+    : `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#d4a345" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="8" y1="12" x2="16" y2="12"/></svg>`;
 
   const overlay = document.createElement("div");
   overlay.id = "checkmate-overlay";
   overlay.innerHTML = `
     <div class="checkmate-card">
-      <div class="text-5xl mb-3">${isCheckmate ? "♛" : "🤝"}</div>
-      <h2 class="text-2xl font-extrabold text-white tracking-tight mb-1"></h2>
-      <p class="text-sm text-zinc-300 mb-2"></p>
+      <div class="w-12 h-12 rounded-md bg-[#202327] border border-[#2a2e33] flex items-center justify-center mx-auto mb-3">${badgeIcon}</div>
+      <h2 class="text-xl font-extrabold text-[#edeae4] tracking-tight mb-1"></h2>
+      <p class="text-xs text-[#8c929c] mb-2"></p>
       ${eloHtml}
       ${openingHtml}
-      <div class="flex items-center justify-center gap-2.5 flex-wrap">
+      <div class="grid grid-cols-2 gap-2">
         <button id="overlay-new-game"
-          class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition shadow-lg shadow-emerald-950/60 cursor-pointer">
-          ${isRoomGame ? "🔄 Rematch" : "⚡ Play Again"}
+          class="min-h-[42px] px-4 py-2 rounded-md bg-[#6b993f] hover:bg-[#77a947] text-white font-bold text-xs transition cursor-pointer">
+          ${isRoomGame ? "Rematch" : "Play Again"}
         </button>
         ${reviewBtnHtml}
         ${lobbyBtnHtml}
         <button id="overlay-inspect"
-          class="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold text-sm border border-zinc-700 transition cursor-pointer">
-          Inspect
+          class="min-h-[42px] px-4 py-2 rounded-md bg-[#202327] hover:bg-[#2a2e33] text-[#edeae4] font-semibold text-xs border border-[#2a2e33] transition cursor-pointer">
+          Inspect Board
         </button>
       </div>
     </div>
@@ -652,7 +623,7 @@ function showGameOverOverlay({
   overlay.querySelector("#overlay-inspect").addEventListener("click", () => {
     animate(overlay, {
       opacity: [1, 0],
-      duration: 200,
+      duration: 180,
       ease: "inQuad",
       onComplete: () => overlay.remove(),
     });
@@ -660,21 +631,139 @@ function showGameOverOverlay({
 
   animate(overlay, {
     opacity: [0, 1],
-    duration: 280,
+    duration: 220,
     ease: "outQuad",
   });
   animate(overlay.querySelector(".checkmate-card"), {
-    scale: [0.8, 1],
-    duration: 420,
-    ease: spring({ bounce: 0.38, duration: 420 }),
+    scale: [0.92, 1],
+    duration: 280,
+    ease: spring({ bounce: 0.25, duration: 280 }),
   });
+}
 
-  if (isCheckmate && typeof confetti !== "undefined") {
-    const colors = ["#10b981", "#f59e0b", "#3b82f6", "#8b5cf6", "#ef4444"];
-    confetti({ particleCount: 95, spread: 72, origin: { y: 0.6 }, colors });
-    setTimeout(() => confetti({ particleCount: 60, spread: 100, origin: { y: 0.45 }, colors }), 240);
-    setTimeout(() => confetti({ particleCount: 75, spread: 85, origin: { y: 0.55 }, colors }), 480);
+let suppressClickUntil = 0;
+
+function getSquareAtClientPoint(clientX, clientY) {
+  const rect = boardElement.getBoundingClientRect();
+  if (
+    clientX < rect.left ||
+    clientX > rect.right ||
+    clientY < rect.top ||
+    clientY > rect.bottom
+  ) {
+    return null;
   }
+  const c = Math.min(7, Math.max(0, Math.floor(((clientX - rect.left) / rect.width) * 8)));
+  const r = Math.min(7, Math.max(0, Math.floor(((clientY - rect.top) / rect.height) * 8)));
+  const fileChar = isFlipped ? String.fromCharCode(104 - c) : String.fromCharCode(97 + c);
+  const rankNum = isFlipped ? 1 + r : 8 - r;
+  return `${fileChar}${rankNum}`;
+}
+
+function attachPiecePointerDrag(el) {
+  el.addEventListener("pointerdown", (downEvt) => {
+    if (downEvt.pointerType === "mouse" && downEvt.button !== 0) return;
+    const fromSquare = el.dataset.square;
+    const canMove = playerRole === el.dataset.color && chess.turn() === playerRole;
+    if (!canMove || !fromSquare) return;
+
+    const startX = downEvt.clientX;
+    const startY = downEvt.clientY;
+    const isTouch = downEvt.pointerType === "touch";
+    const yOffset = isTouch ? -26 : 0;
+
+    let dragging = false;
+    let floating = null;
+    let hoveredSquare = null;
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      el.classList.remove("dragging-ghost");
+      if (hoveredSquare) {
+        boardElement.querySelector(`[data-square="${hoveredSquare}"]`)?.classList.remove("drag-target");
+        hoveredSquare = null;
+      }
+      if (floating) {
+        floating.remove();
+        floating = null;
+      }
+    };
+
+    const positionFloating = (cx, cy) => {
+      if (!floating) return;
+      const size = floating.offsetWidth;
+      floating.style.left = `${cx - size / 2}px`;
+      floating.style.top = `${cy + yOffset - size / 2}px`;
+    };
+
+    const onMove = (moveEvt) => {
+      const dx = moveEvt.clientX - startX;
+      const dy = moveEvt.clientY - startY;
+
+      if (!dragging) {
+        if (Math.hypot(dx, dy) < 6) return;
+        dragging = true;
+        selectSquare(fromSquare);
+
+        const sqRect = boardElement.getBoundingClientRect();
+        const sqSize = (sqRect.width / 8) * (isTouch ? 1.24 : 1.12);
+        floating = document.createElement("div");
+        floating.className = "floating-drag-piece";
+        floating.style.width = `${sqSize}px`;
+        floating.style.height = `${sqSize}px`;
+        floating.style.backgroundImage = el.style.backgroundImage;
+        document.body.appendChild(floating);
+        el.classList.add("dragging-ghost");
+      }
+
+      moveEvt.preventDefault();
+      positionFloating(moveEvt.clientX, moveEvt.clientY);
+
+      const targetSq = getSquareAtClientPoint(moveEvt.clientX, moveEvt.clientY + yOffset);
+      if (targetSq !== hoveredSquare) {
+        if (hoveredSquare) {
+          boardElement.querySelector(`[data-square="${hoveredSquare}"]`)?.classList.remove("drag-target");
+        }
+        hoveredSquare = targetSq;
+        if (hoveredSquare && legalMoves.some((m) => m.to === hoveredSquare)) {
+          boardElement.querySelector(`[data-square="${hoveredSquare}"]`)?.classList.add("drag-target");
+        }
+      }
+    };
+
+    const onUp = (upEvt) => {
+      if (!dragging) {
+        cleanup();
+        return;
+      }
+      const targetSq = getSquareAtClientPoint(upEvt.clientX, upEvt.clientY + yOffset);
+      cleanup();
+      suppressClickUntil = Date.now() + 90;
+
+      if (targetSq && targetSq !== fromSquare) {
+        if (legalMoves.some((m) => m.to === targetSq)) {
+          // Snap piece immediately so slide animation doesn't double-travel after finger drop
+          const c = isFlipped ? 104 - targetSq.charCodeAt(0) : targetSq.charCodeAt(0) - 97;
+          const r = isFlipped ? parseInt(targetSq[1], 10) - 1 : 8 - parseInt(targetSq[1], 10);
+          el.style.left = `${c * 12.5}%`;
+          el.style.top = `${r * 12.5}%`;
+          attemptMove(fromSquare, targetSq);
+        } else {
+          playSound("error");
+          clearSelection();
+          renderBoard();
+        }
+      }
+    };
+
+    const onCancel = () => cleanup();
+
+    window.addEventListener("pointermove", onMove, { passive: false });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+  });
 }
 
 // Initialize static board squares
@@ -688,16 +777,8 @@ const initBoard = () => {
       squareElement.classList.add("square", isLight ? "light" : "dark");
       squareElement.dataset.index = `${r}-${c}`;
 
-      squareElement.addEventListener("dragover", (e) => e.preventDefault());
-      squareElement.addEventListener("drop", (e) => {
-        e.preventDefault();
-        const fromSquare = e.dataTransfer.getData("text/plain");
-        if (fromSquare && squareElement.dataset.square) {
-          attemptMove(fromSquare, squareElement.dataset.square);
-        }
-      });
-
       squareElement.addEventListener("click", (e) => {
+        if (Date.now() < suppressClickUntil) return;
         if (e.target === squareElement || e.target.classList.contains("move-hint")) {
           if (squareElement.dataset.square) {
             handleSquareClick(squareElement.dataset.square);
@@ -949,31 +1030,10 @@ const renderBoard = (moveResult = null) => {
         ease: "outBack",
       });
 
-      el.addEventListener("dragstart", (e) => {
-        const canMove = playerRole === el.dataset.color && chess.turn() === playerRole;
-        if (!canMove) {
-          e.preventDefault();
-          return;
-        }
-        e.dataTransfer.setData("text/plain", el.dataset.square);
-        requestAnimationFrame(() => el.classList.add("dragging"));
-        selectSquare(el.dataset.square);
-      });
-
-      el.addEventListener("dragend", () => {
-        el.classList.remove("dragging");
-      });
-
-      el.addEventListener("dragover", (e) => e.preventDefault());
-      el.addEventListener("drop", (e) => {
-        e.preventDefault();
-        const fromSquare = e.dataTransfer.getData("text/plain");
-        if (fromSquare && el.dataset.square && fromSquare !== el.dataset.square) {
-          attemptMove(fromSquare, el.dataset.square);
-        }
-      });
+      attachPiecePointerDrag(el);
 
       el.addEventListener("click", () => {
+        if (Date.now() < suppressClickUntil) return;
         handleSquareClick(el.dataset.square);
       });
 
@@ -1004,7 +1064,7 @@ const renderBoard = (moveResult = null) => {
 
     const canMove = playerRole === np.color && chess.turn() === playerRole;
     np.element.classList.toggle("draggable", canMove);
-    np.element.draggable = canMove;
+    np.element.draggable = false;
     np.element.style.opacity = "1";
 
     pieceElements.push(np.element);
@@ -1099,10 +1159,10 @@ const showPromotionModal = (color) => {
   ].forEach((p) => {
     const btn = document.createElement("button");
     btn.className =
-      "p-3 rounded-lg bg-zinc-800 hover:bg-emerald-600/30 border border-zinc-700 hover:border-emerald-500 transition flex flex-col items-center gap-1 group";
+      "p-2.5 rounded-md bg-[#202327] hover:bg-[#1b2816] border border-[#2a2e33] hover:border-[#6b993f] transition flex flex-col items-center gap-1 group cursor-pointer";
     btn.innerHTML = `
-      <img src="${getPieceSVG(p.type, color)}" alt="${p.label}" class="w-11 h-11 drop-shadow group-hover:scale-110 transition-transform" />
-      <span class="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider">${p.label}</span>
+      <img src="${getPieceSVG(p.type, color)}" alt="${p.label}" class="w-11 h-11 drop-shadow group-hover:scale-105 transition-transform" />
+      <span class="text-[10px] text-[#8c929c] font-semibold uppercase tracking-wider">${p.label}</span>
     `;
     btn.addEventListener("click", () => {
       promotionModal.classList.add("hidden");
@@ -1239,8 +1299,8 @@ const updateCapturedPieces = () => {
   });
 
   const diff = whiteMaterial - blackMaterial;
-  const whiteAdv = diff > 0 ? `<span class="ml-1 text-[10px] font-bold px-1.5 py-0.2 rounded bg-zinc-800 text-emerald-400">+${diff}</span>` : "";
-  const blackAdv = diff < 0 ? `<span class="ml-1 text-[10px] font-bold px-1.5 py-0.2 rounded bg-zinc-800 text-emerald-400">+${Math.abs(diff)}</span>` : "";
+  const whiteAdv = diff > 0 ? `<span class="mono-num ml-1 text-[10px] font-bold px-1.5 py-0.2 rounded bg-[#202327] text-[#81b64c]">+${diff}</span>` : "";
+  const blackAdv = diff < 0 ? `<span class="mono-num ml-1 text-[10px] font-bold px-1.5 py-0.2 rounded bg-[#202327] text-[#81b64c]">+${Math.abs(diff)}</span>` : "";
 
   const toImgHtml = (urls, advBadge) =>
     urls.map((u) => `<img src="${u}" class="w-4 h-4 inline-block drop-shadow-sm" alt="" />`).join("") + advBadge;
@@ -1273,7 +1333,7 @@ const updatePlayerCards = () => {
     const colorName = color === "w" ? "White" : "Black";
     if (data?.displayName && data.displayName !== "Guest") {
       const ratingTag = data.rating ? ` (${data.rating})` : "";
-      const youTag = playerRole === color ? " · You" : "";
+      const youTag = playerRole === color && data.displayName !== "You" ? " · You" : "";
       return `${data.displayName}${ratingTag}${youTag}`;
     }
     if (playerRole === color) return `You (${colorName})`;
@@ -1287,14 +1347,14 @@ const updatePlayerCards = () => {
   playerBadge.textContent = bottomColor === "w" ? "White" : "Black";
   playerBadge.className =
     playerRole === bottomColor
-      ? "text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400"
-      : "text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-zinc-800 text-zinc-400";
+      ? "text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-[#1b2816] text-[#81b64c]"
+      : "text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-[#202327] text-[#8c929c]";
 
   opponentBadge.textContent = topColor === "w" ? "White" : "Black";
   opponentBadge.className =
     playerRole === topColor
-      ? "text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400"
-      : "text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-zinc-800 text-zinc-400";
+      ? "text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-[#1b2816] text-[#81b64c]"
+      : "text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-[#202327] text-[#8c929c]";
 
   renderAvatar(playerAvatar, bottomColor, bottomData);
   renderAvatar(opponentAvatar, topColor, topData);
@@ -1305,17 +1365,17 @@ const updatePlayerCards = () => {
     opponentTurnIndicator.classList.add("hidden");
     playerTurnIndicator.innerHTML =
       playerRole === bottomColor
-        ? '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> Your Turn'
-        : '<span class="w-2 h-2 rounded-full bg-emerald-400"></span> To Move';
+        ? '<span class="w-1.5 h-1.5 rounded-full bg-[#81b64c]"></span> Your Turn'
+        : '<span class="w-1.5 h-1.5 rounded-full bg-[#81b64c]"></span> To Move';
   } else {
     playerTurnIndicator.classList.add("hidden");
     opponentTurnIndicator.classList.remove("hidden");
     opponentTurnIndicator.innerHTML =
       playerRole === topColor
-        ? '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> Your Turn'
+        ? '<span class="w-1.5 h-1.5 rounded-full bg-[#81b64c]"></span> Your Turn'
         : latestMeta?.isAI
-          ? "Master Ammar thinking..."
-          : "Thinking...";
+          ? "Thinking..."
+          : "Turn";
   }
 };
 
@@ -1331,18 +1391,18 @@ const recordMoveHistory = (moveObj) => {
   if (isWhiteMove) {
     const tr = document.createElement("tr");
     tr.id = `move-row-${moveNum}`;
-    tr.className = "hover:bg-zinc-800/40 text-zinc-300";
+    tr.className = "hover:bg-[#202327] text-[#edeae4]";
     tr.innerHTML = `
-      <td class="font-bold text-zinc-500 py-1 sm:py-1.5">${moveNum}.</td>
-      <td class="font-semibold text-zinc-100 py-1 sm:py-1.5">${lastMoveSan}</td>
-      <td class="text-zinc-500 py-1 sm:py-1.5" id="move-black-${moveNum}">...</td>
+      <td class="font-bold text-[#8c929c] py-1 sm:py-1.5">${moveNum}.</td>
+      <td class="font-semibold text-[#edeae4] py-1 sm:py-1.5">${lastMoveSan}</td>
+      <td class="text-[#8c929c] py-1 sm:py-1.5" id="move-black-${moveNum}">...</td>
     `;
     moveHistoryBody.appendChild(tr);
   } else {
     const blackCell = document.getElementById(`move-black-${moveNum}`);
     if (blackCell) {
       blackCell.textContent = lastMoveSan;
-      blackCell.className = "font-semibold text-zinc-100 py-1 sm:py-1.5";
+      blackCell.className = "font-semibold text-[#edeae4] py-1 sm:py-1.5";
     }
   }
 
@@ -1430,20 +1490,25 @@ const updateGameUI = (meta) => {
   if (chess.isCheckmate()) {
     const winner = currentTurn === "w" ? "Black" : "White";
     statusBanner.className =
-      "p-2.5 rounded-lg bg-emerald-950/50 border border-emerald-500/40 text-xs sm:text-sm font-bold flex items-center gap-2.5 text-emerald-300";
-    statusText.textContent = `Checkmate! ${winner} wins!`;
+      "p-2 rounded bg-[#1b2816] border border-[#6b993f]/50 text-xs font-bold flex items-center gap-2 text-[#edf5e4]";
+    statusText.textContent = `Checkmate — ${winner} wins`;
   } else if (chess.isCheck()) {
     statusBanner.className =
-      "p-2.5 rounded-lg bg-rose-950/40 border border-rose-500/40 text-xs sm:text-sm font-semibold flex items-center gap-2.5 text-rose-300";
-    statusText.textContent = `Check! ${turnName} is under attack.`;
+      "p-2 rounded bg-[#311719] border border-[#d94f4f]/50 text-xs font-semibold flex items-center gap-2 text-[#fca5a5]";
+    statusText.textContent = `Check — ${turnName} under attack`;
   } else if (latestMeta?.state === "waiting" && window.roomId) {
     statusBanner.className =
-      "p-2.5 rounded-lg bg-amber-950/40 border border-amber-500/30 text-xs sm:text-sm font-medium flex items-center gap-2.5 text-amber-200";
-    statusText.textContent = "Waiting for opponent to join...";
+      "p-2 rounded bg-[#2b2314] border border-[#d4a345]/50 text-xs font-medium flex items-center gap-2 text-[#f7e6bf]";
+    statusText.textContent = "Waiting for opponent";
   } else {
     statusBanner.className =
-      "p-2.5 rounded-lg bg-zinc-800/60 border border-zinc-700/40 text-xs sm:text-sm font-medium flex items-center gap-2.5 text-zinc-200";
-    statusText.textContent = `${turnName}'s Turn`;
+      "p-2 rounded bg-[#202327] border border-[#2a2e33] text-xs font-medium flex items-center gap-2 text-[#edeae4]";
+    statusText.textContent = `${turnName} to move`;
+  }
+
+  const mobileSub = document.getElementById("mobile-sub-status");
+  if (mobileSub) {
+    mobileSub.textContent = latestMeta?.opening || statusText.textContent;
   }
 
   if (openingBadge) {
@@ -1458,6 +1523,7 @@ const updateGameUI = (meta) => {
   if (inviteBanner) {
     const showInvite = !!(window.roomId && latestMeta?.state === "waiting" && !latestMeta?.isAI);
     inviteBanner.classList.toggle("hidden", !showInvite);
+    document.getElementById("mobile-invite-strip")?.classList.toggle("hidden", !showInvite);
   }
 
   updatePlayerCards();
@@ -1468,25 +1534,27 @@ const updateGameUI = (meta) => {
       ? latestMeta.white?.displayName || "Connected"
       : "Waiting...";
     whiteStatus.className = latestMeta.whiteConnected
-      ? "font-medium text-emerald-400 mt-0.5 truncate"
-      : "font-medium text-zinc-500 mt-0.5";
+      ? "font-medium text-[#81b64c] mt-0.5 truncate"
+      : "font-medium text-[#8c929c] mt-0.5";
 
     blackStatus.textContent = latestMeta.blackConnected
       ? latestMeta.black?.displayName || "Connected"
       : "Waiting...";
     blackStatus.className = latestMeta.blackConnected
-      ? "font-medium text-emerald-400 mt-0.5 truncate"
-      : "font-medium text-zinc-500 mt-0.5";
+      ? "font-medium text-[#81b64c] mt-0.5 truncate"
+      : "font-medium text-[#8c929c] mt-0.5";
 
     if (latestMeta.isAI) {
       initStockfish(latestMeta.aiDifficulty);
       if (!localAIMode && window.roomId) {
         magnusCoachCard?.classList.remove("hidden");
+        document.getElementById("mobile-coach-strip")?.classList.remove("hidden");
         chatCard?.classList.add("hidden");
         schedulePreHumanEval();
       }
     } else if (!localAIMode && window.roomId) {
       magnusCoachCard?.classList.add("hidden");
+      document.getElementById("mobile-coach-strip")?.classList.add("hidden");
       chatCard?.classList.remove("hidden");
     }
   }
@@ -1668,20 +1736,25 @@ function startLocalAIMatch() {
     black: { displayName: "Master Ammar" },
     timeControlSeconds: 0,
   };
-  if (practiceAILabel) practiceAILabel.textContent = "Ammar: ON";
+  if (practiceAILabel) practiceAILabel.textContent = "On";
+  btnPracticeAI?.classList.add("bg-[#6b993f]", "text-white", "border-[#81b64c]");
+  btnPracticeAI?.classList.remove("bg-[#2b2314]", "text-[#f7e6bf]", "border-[#d4a345]/50");
+  const mobileAmmarLabel = document.getElementById("mobile-ammar-label");
+  if (mobileAmmarLabel) mobileAmmarLabel.textContent = "Ammar ON";
   magnusCoachCard?.classList.remove("hidden");
+  document.getElementById("mobile-coach-strip")?.classList.remove("hidden");
   quickTipsCard?.classList.add("hidden");
   coachMoveBadge?.classList.add("hidden");
+  document.getElementById("mobile-coach-badge")?.classList.add("hidden");
   if (coachAccuracyBadge) coachAccuracyBadge.textContent = "Acc: --";
-  if (coachMessageEl) {
-    coachMessageEl.textContent =
-      "Make your opening move! I'm Master Ammar — I'll play in Magnus Carlsen's style to win and teach you every step.";
-  }
+  const mobileAcc = document.getElementById("mobile-coach-acc");
+  if (mobileAcc) mobileAcc.textContent = "--";
+  setCoachText("Make your opening move! I'll play and coach every step.");
   initStockfish(20);
   schedulePreHumanEval();
   renderBoard();
   updateGameUI();
-  showToast("Master Ammar Coach & Opponent active! Your move.", "success");
+  showToast("Master Ammar active. Your move.", "success");
 }
 
 btnCoachHint?.addEventListener("click", () => {
@@ -1716,9 +1789,14 @@ btnCoachRetry?.addEventListener("click", () => {
     if (accuracySamples.length === 0) {
       coachAccuracyBadge.textContent = "Acc: --";
       coachMoveBadge?.classList.add("hidden");
+      document.getElementById("mobile-coach-badge")?.classList.add("hidden");
+      const mobileAcc = document.getElementById("mobile-coach-acc");
+      if (mobileAcc) mobileAcc.textContent = "--";
     } else {
       const avg = Math.round(accuracySamples.reduce((a, b) => a + b, 0) / accuracySamples.length);
       coachAccuracyBadge.textContent = `Acc: ${avg}%`;
+      const mobileAcc = document.getElementById("mobile-coach-acc");
+      if (mobileAcc) mobileAcc.textContent = `${avg}%`;
     }
   }
 
@@ -1738,9 +1816,7 @@ btnCoachRetry?.addEventListener("click", () => {
   renderBoard();
   updateGameUI();
   schedulePreHumanEval();
-  if (coachMessageEl) {
-    coachMessageEl.textContent = "Okay, take it back—show me a stronger move here.";
-  }
+  setCoachText("Move taken back — try a stronger continuation.");
 });
 
 async function askMagnusQuestion() {
@@ -1778,31 +1854,65 @@ btnPracticeAI?.addEventListener("click", () => {
     resetMoveHistory();
     chess.reset();
     latestMeta = null;
-    if (practiceAILabel) practiceAILabel.textContent = "Master Ammar";
+    if (practiceAILabel) practiceAILabel.textContent = "Ammar";
+    btnPracticeAI?.classList.remove("bg-[#6b993f]", "text-white", "border-[#81b64c]");
+    btnPracticeAI?.classList.add("bg-[#2b2314]", "text-[#f7e6bf]", "border-[#d4a345]/50");
+    const mobileAmmarLabel = document.getElementById("mobile-ammar-label");
+    if (mobileAmmarLabel) mobileAmmarLabel.textContent = "Ammar";
     magnusCoachCard?.classList.add("hidden");
+    document.getElementById("mobile-coach-strip")?.classList.add("hidden");
     quickTipsCard?.classList.remove("hidden");
     socket?.emit("joinRoom", { roomId: null });
     renderBoard();
     updateGameUI();
-    showToast("Switched back to online 2-player practice room.", "info");
+    showToast("Switched back to 2-player practice room.", "info");
   }
 });
 
+// 2-tap inline confirmation helper (no native confirm dialogs)
+let resetArmedUntil = 0;
 btnReset?.addEventListener("click", () => {
   if (localAIMode) {
     startLocalAIMatch();
     return;
   }
-  if (confirm("Are you sure you want to restart the game?")) {
-    socket?.emit("resetGame");
+  const now = Date.now();
+  if (now > resetArmedUntil) {
+    resetArmedUntil = now + 3000;
+    btnReset.textContent = "Confirm?";
+    showToast("Tap New again to restart the game.", "warning");
+    setTimeout(() => {
+      if (Date.now() > resetArmedUntil - 50) btnReset.textContent = "New";
+    }, 3050);
+    return;
   }
+  resetArmedUntil = 0;
+  btnReset.textContent = "New";
+  socket?.emit("resetGame");
 });
 
+let resignArmedUntil = 0;
 btnResign?.addEventListener("click", () => {
   if (!playerRole) return;
-  if (confirm("Resign this match? This counts as a loss.")) {
-    socket?.emit("resign");
+  const now = Date.now();
+  const mobileLabel = document.getElementById("mobile-resign-label");
+  if (now > resignArmedUntil) {
+    resignArmedUntil = now + 3000;
+    btnResign.textContent = "Confirm?";
+    if (mobileLabel) mobileLabel.textContent = "Confirm?";
+    showToast("Tap Resign again to confirm.", "warning");
+    setTimeout(() => {
+      if (Date.now() > resignArmedUntil - 50) {
+        btnResign.textContent = "Resign";
+        if (mobileLabel) mobileLabel.textContent = "Resign";
+      }
+    }, 3050);
+    return;
   }
+  resignArmedUntil = 0;
+  btnResign.textContent = "Resign";
+  if (mobileLabel) mobileLabel.textContent = "Resign";
+  socket?.emit("resign");
 });
 
 btnDraw?.addEventListener("click", () => {
@@ -1824,18 +1934,48 @@ btnDeclineDraw?.addEventListener("click", () => {
 btnCopyInvite?.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(window.location.href);
-    showToast("Invite link copied to clipboard!", "success");
+    showToast("Invite link copied.", "success");
   } catch {
-    showToast(`Share this URL: ${window.location.href}`, "info");
+    showToast(`Share link: ${window.location.href}`, "info");
   }
 });
 
+const SOUND_SVG_ON = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+const SOUND_SVG_OFF = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>';
+
 btnSoundToggle?.addEventListener("click", () => {
   soundEnabled = !soundEnabled;
-  soundIcon.textContent = soundEnabled ? "🔊" : "🔇";
+  if (soundIcon) soundIcon.innerHTML = soundEnabled ? SOUND_SVG_ON : SOUND_SVG_OFF;
+  document.querySelectorAll(".sound-svg-on").forEach((el) => el.classList.toggle("hidden", !soundEnabled));
+  document.querySelectorAll(".sound-svg-off").forEach((el) => el.classList.toggle("hidden", soundEnabled));
   if (typeof Howler !== "undefined") Howler.mute(!soundEnabled);
-  showToast(soundEnabled ? "Sound enabled" : "Sound muted", "info");
+  showToast(soundEnabled ? "Sound on" : "Sound muted", "info");
 });
+
+// Mobile Drawer / Bottom Sheet & Proxy Action Dock Wiring
+(function initMobileSheetControls() {
+  const sidebar = document.getElementById("game-sidebar");
+  const backdrop = document.getElementById("mobile-aside-backdrop");
+  const btnClose = document.getElementById("btn-close-sheet");
+
+  const setSheetOpen = (open) => {
+    sidebar?.classList.toggle("open", open);
+    backdrop?.classList.toggle("open", open);
+  };
+
+  document.querySelectorAll("[data-open-sheet]").forEach((el) => {
+    el.addEventListener("click", () => setSheetOpen(true));
+  });
+  btnClose?.addEventListener("click", () => setSheetOpen(false));
+  backdrop?.addEventListener("click", () => setSheetOpen(false));
+
+  document.querySelectorAll("[data-proxy-click]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetId = btn.dataset.proxyClick;
+      if (targetId) document.getElementById(targetId)?.click();
+    });
+  });
+})();
 
 boardThemeSelect?.addEventListener("change", (e) => applyBoardTheme(e.target.value));
 pieceSetSelect?.addEventListener("change", (e) => applyPieceSet(e.target.value));

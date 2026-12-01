@@ -1,6 +1,54 @@
 let socket = null;
 let isSearchingMatch = false;
 
+// Wire segmented pills <-> hidden selects + mobile tabs
+(function initLobbyControls() {
+  const tcSelect = document.getElementById("time-control-select");
+  document.querySelectorAll("#tc-pills [data-tc]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (tcSelect) tcSelect.value = btn.dataset.tc;
+      document.querySelectorAll("#tc-pills [data-tc]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+    });
+  });
+
+  const aiSelect = document.getElementById("ai-difficulty-select");
+  document.querySelectorAll("#ai-pills [data-ai]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (aiSelect) aiSelect.value = btn.dataset.ai;
+      document.querySelectorAll("#ai-pills [data-ai]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+    });
+  });
+
+  const playPanel = document.getElementById("panel-play");
+  const histPanel = document.getElementById("panel-history");
+  const tabPlay = document.getElementById("nav-tab-play");
+  const tabHist = document.getElementById("nav-tab-history");
+
+  function setMobileTab(tab) {
+    if (!playPanel || !histPanel) return;
+    const isPlay = tab === "play";
+    playPanel.classList.toggle("hidden", !isPlay);
+    histPanel.classList.toggle("hidden", isPlay);
+    tabPlay?.classList.toggle("text-[#81b64c]", isPlay);
+    tabPlay?.classList.toggle("text-[#8c929c]", !isPlay);
+    tabHist?.classList.toggle("text-[#81b64c]", !isPlay);
+    tabHist?.classList.toggle("text-[#8c929c]", isPlay);
+  }
+
+  tabPlay?.addEventListener("click", () => setMobileTab("play"));
+  tabHist?.addEventListener("click", () => setMobileTab("history"));
+})();
+
+function showLobbyAlert(msg) {
+  const el = document.getElementById("lobby-alert");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  setTimeout(() => el.classList.add("hidden"), 5000);
+}
+
 window.addEventListener("authReady", async (e) => {
   const user = e.detail;
 
@@ -28,7 +76,7 @@ window.addEventListener("authReady", async (e) => {
       document.getElementById("stat-wins").textContent = s.wins ?? 0;
       document.getElementById("stat-losses").textContent = s.losses ?? 0;
       document.getElementById("stat-draws").textContent = s.draws ?? 0;
-      document.getElementById("games-played-badge").textContent = `${s.gamesPlayed ?? 0} games played`;
+      document.getElementById("games-played-badge").textContent = `${s.gamesPlayed ?? 0} played`;
     }
   } catch (err) {
     console.error("[Lobby] Failed to load stats:", err);
@@ -40,7 +88,7 @@ window.addEventListener("authReady", async (e) => {
   } catch (err) {
     console.error("[Lobby] Failed to load recent games:", err);
     document.getElementById("recent-games").innerHTML =
-      '<p class="text-zinc-500 text-sm text-center py-6">Unable to load games right now.</p>';
+      '<p class="text-[#8c929c] text-xs text-center py-6">Unable to load games right now.</p>';
   }
 });
 
@@ -57,9 +105,9 @@ function initMatchmakingSocket() {
   socket.on("waitingForOpponent", () => {
     isSearchingMatch = true;
     if (quickMatchBtn) {
-      quickMatchBtn.textContent = "⏳ Searching... (Click to Cancel)";
-      quickMatchBtn.classList.replace("bg-emerald-600", "bg-amber-600");
-      quickMatchBtn.classList.replace("hover:bg-emerald-500", "hover:bg-amber-500");
+      quickMatchBtn.textContent = "Searching for opponent — Cancel";
+      quickMatchBtn.classList.remove("bg-[#6b993f]", "hover:bg-[#77a947]");
+      quickMatchBtn.classList.add("bg-[#d4a345]", "text-[#111214]");
     }
   });
 
@@ -68,7 +116,7 @@ function initMatchmakingSocket() {
   });
 
   socket.on("errorMessage", (msg) => {
-    alert(msg);
+    showLobbyAlert(msg);
   });
 
   quickMatchBtn?.addEventListener("click", () => {
@@ -76,8 +124,8 @@ function initMatchmakingSocket() {
       socket.emit("cancelQuickMatch");
       isSearchingMatch = false;
       quickMatchBtn.textContent = "Find Opponent";
-      quickMatchBtn.classList.replace("bg-amber-600", "bg-emerald-600");
-      quickMatchBtn.classList.replace("hover:bg-amber-500", "hover:bg-emerald-500");
+      quickMatchBtn.classList.remove("bg-[#d4a345]", "text-[#111214]");
+      quickMatchBtn.classList.add("bg-[#6b993f]", "hover:bg-[#77a947]", "text-white");
       return;
     }
     const tc = Number(document.getElementById("time-control-select")?.value || 600);
@@ -85,7 +133,7 @@ function initMatchmakingSocket() {
   });
 
   document.getElementById("btn-vs-ai")?.addEventListener("click", () => {
-    const difficulty = Number(document.getElementById("ai-difficulty-select")?.value || 10);
+    const difficulty = Number(document.getElementById("ai-difficulty-select")?.value || 12);
     socket.emit("createAIGame", { difficulty });
   });
 
@@ -99,34 +147,35 @@ function renderRecentGames(games, myUid) {
   const container = document.getElementById("recent-games");
   if (!games.length) {
     container.innerHTML =
-      '<p class="text-zinc-500 text-sm text-center py-6">No saved matches yet. Play a game to start building your history!</p>';
+      '<p class="text-[#8c929c] text-xs text-center py-8">No saved matches yet. Complete a ranked or bot match to see it here.</p>';
     return;
   }
 
   container.innerHTML = games
     .map((g) => {
       const iWasWhite = g.white?.uid === myUid;
-      const myColor = iWasWhite ? "White ♙" : "Black ♟";
+      const myColor = iWasWhite ? "White" : "Black";
       const opponent = iWasWhite ? g.black?.displayName : g.white?.displayName;
       const won = g.result === (iWasWhite ? "white" : "black");
       const drew = g.result === "draw";
       const resultText = drew ? "Draw" : won ? "Won" : "Lost";
       const resultColor = drew
-        ? "text-zinc-400"
+        ? "text-[#8c929c]"
         : won
-          ? "text-emerald-400"
-          : "text-rose-400";
+          ? "text-[#81b64c]"
+          : "text-[#d94f4f]";
 
       return `
-        <a href="/review/${g.id}" class="flex items-center justify-between py-3 border-b border-zinc-800/60 hover:bg-zinc-800/40 px-3 rounded-lg transition">
-          <div>
-            <span class="font-semibold text-sm text-zinc-100">${opponent ?? "Opponent"}</span>
-            <span class="text-zinc-500 text-xs ml-2">${myColor}</span>
-            ${g.opening ? `<span class="text-indigo-400 text-xs ml-2">${g.opening}</span>` : ""}
+        <a href="/review/${g.id}" class="flex items-center justify-between py-3 px-2 hover:bg-[#202327] transition min-h-[52px]">
+          <div class="min-w-0 pr-3">
+            <div class="font-semibold text-sm text-[#edeae4] truncate">${opponent ?? "Opponent"}</div>
+            <div class="text-[11px] text-[#8c929c] truncate">
+              <span>${myColor}</span>${g.opening ? ` · <span class="text-[#d4a345]">${g.opening}</span>` : ""}
+            </div>
           </div>
-          <div class="text-right">
-            <span class="font-bold text-sm ${resultColor}">${resultText}</span>
-            <div class="text-zinc-500 text-xs">${g.resultReason ?? ""}</div>
+          <div class="text-right shrink-0">
+            <span class="font-bold text-xs uppercase tracking-wider ${resultColor}">${resultText}</span>
+            <div class="text-[11px] text-[#8c929c]">${g.resultReason ?? ""}</div>
           </div>
         </a>
       `;

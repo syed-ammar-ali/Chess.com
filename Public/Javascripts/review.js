@@ -1,6 +1,9 @@
 import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
 import { animate, spring } from "https://cdn.jsdelivr.net/npm/animejs@4.5.0/dist/bundles/anime.esm.min.js";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import { playChessSound, unlockAudioOnGesture } from "/Javascripts/chessAudio.js";
+
+unlockAudioOnGesture();
 
 const boardEl = document.getElementById("review-board");
 const movesBody = document.getElementById("review-moves-body");
@@ -126,7 +129,7 @@ function renderStep(stepIndex, silent = false) {
   const chess = new Chess(snap.fen);
   updateSquares(snap.lastMove);
 
-  if (!silent && currentStep > 0) moveSound?.play();
+  if (!silent && currentStep > 0) playChessSound("move");
 
   const newPieces = [];
   chess.board().forEach((row, ri) => {
@@ -185,10 +188,12 @@ function renderStep(stepIndex, silent = false) {
   });
 
   stepLabel.textContent = `${currentStep} / ${positions.length - 1}`;
+  const mobileStep = document.getElementById("review-step-mobile");
+  if (mobileStep) mobileStep.textContent = `Move ${currentStep} / ${positions.length - 1}`;
   document.querySelectorAll("[data-move-idx]").forEach((el) => {
     const active = Number(el.dataset.moveIdx) === currentStep;
-    el.classList.toggle("bg-emerald-600/30", active);
-    el.classList.toggle("text-emerald-300", active);
+    el.classList.toggle("bg-[#1b2816]", active);
+    el.classList.toggle("text-[#edf5e4]", active);
   });
 
   if (analysisEnabled) evaluateCurrentPosition();
@@ -223,7 +228,7 @@ function stopAutoplay() {
     clearInterval(autoplayTimer);
     autoplayTimer = null;
   }
-  btnAutoplay.textContent = "▶";
+  btnAutoplay.textContent = "Play";
 }
 
 function toggleAutoplay() {
@@ -232,7 +237,7 @@ function toggleAutoplay() {
     return;
   }
   if (currentStep >= positions.length - 1) renderStep(0, true);
-  btnAutoplay.textContent = "⏸";
+  btnAutoplay.textContent = "Pause";
   autoplayTimer = setInterval(() => {
     if (currentStep >= positions.length - 1) {
       stopAutoplay();
@@ -265,8 +270,8 @@ window.addEventListener("authReady", async () => {
     }
     gameData = snap.data();
 
-    document.getElementById("review-white-name").textContent = `♙ ${gameData.white?.displayName || "White"} (${gameData.white?.rating || 1200})`;
-    document.getElementById("review-black-name").textContent = `♟ ${gameData.black?.displayName || "Black"} (${gameData.black?.rating || 1200})`;
+    document.getElementById("review-white-name").textContent = `${gameData.white?.displayName || "White"} (${gameData.white?.rating || 1200})`;
+    document.getElementById("review-black-name").textContent = `${gameData.black?.displayName || "Black"} (${gameData.black?.rating || 1200})`;
     document.getElementById("review-result-badge").textContent = `${gameData.result?.toUpperCase()} (${gameData.resultReason || ""})`;
     document.getElementById("review-opening").textContent = gameData.opening || "";
     document.getElementById("review-meta-sub").textContent = `${gameData.moves?.length || 0} moves`;

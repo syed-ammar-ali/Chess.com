@@ -1,16 +1,28 @@
 /* ============================================
-   CHESS MASTER — GAME STYLES & ANIMATIONS
+   CHESS MASTER — TOURNAMENT BOARD & MOBILE UI
+   Strict design tokens · Zero slop · Touch-first
    ============================================ */
 
 :root {
-  --board-size: min(calc(100dvh - 122px), calc(100vw - 400px), 820px);
+  --bg-canvas:     #111214;
+  --bg-surface:    #181a1d;
+  --bg-elevated:   #202327;
+  --border-line:   #2a2e33;
+  --text-primary:  #edeae4;
+  --text-muted:    #8c929c;
+  --accent-felt:   #6b993f;
+  --accent-brass:  #d4a345;
+  --accent-danger: #d94f4f;
 
-  /* Board themes — swap body class to change theme */
+  --board-size: min(calc(100dvh - 108px), calc(100vw - 412px), 780px);
+
+  /* Classic Tournament Green & Cream (Default) */
   --sq-light:      #eeeed2;
   --sq-dark:       #769656;
-  --sq-light-move: #f7f789;
+  --sq-light-move: #f5f584;
   --sq-dark-move:  #baca44;
-  --sq-selected:   rgba(235, 97, 80, 0.72);
+  --sq-selected:   rgba(212, 163, 69, 0.58);
+  --board-frame:   #26292e;
 }
 
 /* Theme: Walnut */
@@ -19,6 +31,7 @@ body.theme-walnut {
   --sq-dark:       #b58863;
   --sq-light-move: #cdd16e;
   --sq-dark-move:  #aaa23a;
+  --board-frame:   #3b2b20;
 }
 
 /* Theme: Ice */
@@ -27,33 +40,54 @@ body.theme-ice {
   --sq-dark:       #6d8fa8;
   --sq-light-move: #a5c7de;
   --sq-dark-move:  #567b96;
+  --board-frame:   #232c36;
 }
 
 /* Theme: Midnight */
 body.theme-midnight {
-  --sq-light:      #42455a;
-  --sq-dark:       #222436;
-  --sq-light-move: #5b618a;
-  --sq-dark-move:  #353a5e;
+  --sq-light:      #4a4e64;
+  --sq-dark:       #26283a;
+  --sq-light-move: #636a91;
+  --sq-dark-move:  #3a4066;
+  --board-frame:   #191b26;
 }
 
 @media (max-width: 1023px) {
   :root {
-    --board-size: min(calc(100dvh - 340px), 94vw, 520px);
+    --board-size: min(
+      calc(100dvh - 294px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)),
+      calc(100vw - 14px),
+      540px
+    );
   }
 }
 
-body {
-  font-family: 'Plus Jakarta Sans', sans-serif;
+html, body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
 }
 
-/* ---- Board & Squares ---- */
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Chessboard Frame & Tiles ---- */
 .chessboard-container {
   position: relative;
   width: var(--board-size);
   height: var(--board-size);
+  padding: 3px;
+  background: var(--board-frame);
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 18px 36px -14px rgba(0, 0, 0, 0.72);
+  touch-action: none;
 }
 
 .chessboard {
@@ -63,14 +97,12 @@ body {
   grid-template-rows: repeat(8, minmax(0, 1fr));
   width: 100%;
   height: 100%;
-  border-radius: 10px;
+  border-radius: 5px;
   overflow: hidden;
-  box-shadow: 0 24px 40px -10px rgba(0, 0, 0, 0.65),
-              0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
 .chessboard.shake-hit {
-  animation: boardHitShake 0.16s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  animation: boardHitShake 0.14s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
 .square {
@@ -80,7 +112,7 @@ body {
   justify-content: center;
   width: 100%;
   height: 100%;
-  transition: background-color 0.12s ease;
+  transition: background-color 0.1s ease;
 }
 
 .square.light { background-color: var(--sq-light); }
@@ -91,62 +123,67 @@ body {
 
 .square.selected { background-color: var(--sq-selected) !important; }
 
+.square.drag-target {
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.72);
+}
+
 .square.best-move-from {
   box-shadow: inset 0 0 0 3px rgba(56, 189, 248, 0.85);
 }
 
 .square.best-move-to {
-  box-shadow: inset 0 0 0 4px rgba(56, 189, 248, 0.95);
-  background-color: rgba(56, 189, 248, 0.25) !important;
+  box-shadow: inset 0 0 0 3px rgba(56, 189, 248, 0.95);
+  background-color: rgba(56, 189, 248, 0.22) !important;
 }
 
 .square.in-check {
   background: radial-gradient(
-    ellipse at center,
-    rgba(239, 68, 68, 0.95) 0%,
-    rgba(220, 38, 38, 0.45) 62%,
+    circle at center,
+    rgba(220, 38, 38, 0.92) 0%,
+    rgba(185, 28, 28, 0.55) 56%,
     transparent 82%
   ) !important;
-  animation: checkSquarePulse 1s ease-in-out infinite;
 }
 
-/* Landing / Impact ring inside destination tile */
+/* Tactile Landing Ripple */
 .tile-impact-ring {
   position: absolute;
-  width: 90%;
-  height: 90%;
+  width: 84%;
+  height: 84%;
   border-radius: 50%;
-  border: 3px solid rgba(255, 255, 255, 0.65);
+  border: 2px solid rgba(255, 255, 255, 0.45);
   pointer-events: none;
   z-index: 16;
-  animation: tileImpact 0.28s ease-out forwards;
+  animation: tileImpact 0.24s ease-out forwards;
 }
 
 .tile-impact-ring.capture {
-  border-color: rgba(249, 115, 22, 0.9);
-  border-width: 4px;
-  animation: captureShockwave 0.34s ease-out forwards;
+  border-color: rgba(212, 163, 69, 0.75);
+  border-width: 3px;
+  animation: captureShockwave 0.28s ease-out forwards;
 }
 
 /* ---- Coordinates ---- */
 .coord-file {
   position: absolute;
   bottom: 2px;
-  right: 4px;
-  font-size: 11px;
+  right: 3px;
+  font-size: clamp(9px, 1.5vw, 11px);
   font-weight: 700;
   pointer-events: none;
   line-height: 1;
+  opacity: 0.85;
 }
 
 .coord-rank {
   position: absolute;
-  top: 3px;
-  left: 4px;
-  font-size: 11px;
+  top: 2px;
+  left: 3px;
+  font-size: clamp(9px, 1.5vw, 11px);
   font-weight: 700;
   pointer-events: none;
   line-height: 1;
+  opacity: 0.85;
 }
 
 .square.light .coord-file,
@@ -155,7 +192,7 @@ body {
 .square.dark .coord-file,
 .square.dark .coord-rank { color: var(--sq-light); }
 
-/* ---- Chess Pieces (Lichess SVG via background-image) ---- */
+/* ---- Chess Pieces ---- */
 .piece {
   position: absolute;
   width: 12.5%;
@@ -168,178 +205,197 @@ body {
   background-position: center;
   cursor: pointer;
   z-index: 20;
-  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.45));
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.4));
   will-change: left, top, transform, opacity;
+  touch-action: none;
 }
 
 .piece.draggable { cursor: grab; }
 .piece.draggable:active { cursor: grabbing; }
 
-.piece.dragging {
-  opacity: 0.4;
-  z-index: 40;
-  filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.65));
+.piece.dragging-ghost {
+  opacity: 0.28;
+  z-index: 19;
   pointer-events: none;
+}
+
+.floating-drag-piece {
+  position: fixed;
+  background-size: 92%;
+  background-repeat: no-repeat;
+  background-position: center;
+  pointer-events: none;
+  z-index: 120;
+  filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.58));
+  will-change: transform, left, top;
 }
 
 .piece.king-in-check {
-  animation: kingBounce 0.52s ease forwards;
+  animation: kingBounce 0.48s ease forwards;
 }
 
 .piece.promoting {
-  animation: promotionPop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  animation: promotionPop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
 }
 
-/* ---- Move Hints ---- */
+/* ---- Move Hints (Crisp Chess.com/Lichess Style, No Constant Pulsing) ---- */
 .move-indicator {
   position: absolute;
-  width: 30%;
-  height: 30%;
+  width: 28%;
+  height: 28%;
   border-radius: 50%;
-  background-color: rgba(0, 0, 0, 0.24);
+  background-color: rgba(0, 0, 0, 0.22);
   pointer-events: none;
   z-index: 15;
-  animation: hintPulse 1.15s ease-in-out infinite;
+  animation: hintPopIn 0.12s ease-out forwards;
 }
 
 .capture-indicator {
   position: absolute;
-  width: 86%;
-  height: 86%;
+  width: 88%;
+  height: 88%;
   border-radius: 50%;
-  border: 5px solid rgba(220, 38, 38, 0.42);
+  border: 4px solid rgba(0, 0, 0, 0.22);
   pointer-events: none;
   z-index: 15;
-  animation: captureRing 1s ease-in-out infinite;
+  animation: hintPopIn 0.12s ease-out forwards;
 }
 
-/* ---- Check & Checkmate Overlays ---- */
+/* ---- Overlays ---- */
 #check-flash-overlay {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 998;
-  box-shadow: inset 0 0 80px 14px rgba(239, 68, 68, 0.72);
-  border: 4px solid rgba(239, 68, 68, 0.85);
-  opacity: 0;
+  display: none;
 }
 
 #checkmate-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(9, 9, 11, 0.76);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(12, 13, 15, 0.8);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 1000;
+  padding: 16px;
   opacity: 0;
 }
 
 .checkmate-card {
-  background: linear-gradient(145deg, #18181b, #27272a);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 22px;
-  padding: 2.25rem 2.5rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-line);
+  border-radius: 10px;
+  padding: 1.5rem 1.5rem;
   text-align: center;
-  max-width: 380px;
-  width: 90%;
-  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.65);
-  transform: scale(0.8);
+  max-width: 360px;
+  width: 100%;
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.65);
+  transform: scale(0.92);
 }
 
 /* ---- Keyframes ---- */
-@keyframes hintPulse {
-  0%, 100% { transform: scale(0.95); opacity: 0.7; }
-  50%       { transform: scale(1.18); opacity: 1;   }
-}
-
-@keyframes captureRing {
-  0%, 100% { transform: scale(0.96); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.28); }
-  50%       { transform: scale(1.02); box-shadow: 0 0 0 5px rgba(239, 68, 68, 0.45); }
-}
-
-@keyframes checkSquarePulse {
-  0%, 100% { filter: brightness(1); }
-  50%       { filter: brightness(1.22); }
+@keyframes hintPopIn {
+  from { transform: scale(0.65); opacity: 0; }
+  to   { transform: scale(1);    opacity: 1; }
 }
 
 @keyframes tileImpact {
-  0%   { transform: scale(0.45); opacity: 0.9; }
-  100% { transform: scale(1.15); opacity: 0;   }
+  0%   { transform: scale(0.5); opacity: 0.75; }
+  100% { transform: scale(1.1); opacity: 0; }
 }
 
 @keyframes captureShockwave {
-  0%   { transform: scale(0.35); opacity: 1; }
-  100% { transform: scale(1.45); opacity: 0; }
+  0%   { transform: scale(0.45); opacity: 0.9; }
+  100% { transform: scale(1.25); opacity: 0; }
 }
 
 @keyframes boardHitShake {
   0%   { transform: translate(0, 0); }
-  20%  { transform: translate(-4px, 2px); }
-  45%  { transform: translate(4px, -2px); }
-  70%  { transform: translate(-2px, 1px); }
+  25%  { transform: translate(-2.5px, 1.5px); }
+  55%  { transform: translate(2.5px, -1.5px); }
   100% { transform: translate(0, 0); }
 }
 
 @keyframes kingBounce {
   0%   { transform: scale(1) rotate(0deg); }
-  25%  { transform: scale(1.28) rotate(-8deg); }
-  50%  { transform: scale(1.16) rotate(6deg); }
-  75%  { transform: scale(1.08) rotate(-3deg); }
+  30%  { transform: scale(1.18) rotate(-6deg); }
+  65%  { transform: scale(1.1) rotate(4deg); }
   100% { transform: scale(1) rotate(0deg); }
 }
 
 @keyframes promotionPop {
-  0%   { transform: scale(0.1) rotate(-140deg); opacity: 0; }
-  65%  { transform: scale(1.25) rotate(8deg);   opacity: 1; }
-  100% { transform: scale(1) rotate(0deg);      opacity: 1; }
+  0%   { transform: scale(0.35); opacity: 0; }
+  70%  { transform: scale(1.14); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
 }
 
 /* ---- Timers & Chat ---- */
 .player-timer {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  font-size: 1rem;
-  padding: 0.25rem 0.65rem;
-  border-radius: 0.5rem;
-  background: rgba(24, 24, 27, 0.9);
-  border: 1px solid rgba(63, 63, 70, 0.8);
-  color: #f4f4f5;
-  transition: color 0.25s ease, border-color 0.25s ease, background-color 0.25s ease;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-size: 0.95rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 5px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-line);
+  color: var(--text-muted);
+  transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .player-timer.active {
-  border-color: rgba(16, 185, 129, 0.5);
-  background: rgba(6, 78, 59, 0.35);
-  color: #a7f3d0;
+  border-color: rgba(107, 153, 63, 0.65);
+  background: #1b2816;
+  color: #edf5e4;
 }
 
 .player-timer.warning {
-  color: #fbbf24;
-  border-color: rgba(245, 158, 11, 0.5);
+  color: #e6b85c;
+  border-color: rgba(212, 163, 69, 0.55);
 }
 
 .player-timer.danger {
   color: #f87171;
-  border-color: rgba(239, 68, 68, 0.7);
-  animation: timerPulse 0.65s ease-in-out infinite;
-}
-
-@keyframes timerPulse {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0.45; }
+  background: #311719;
+  border-color: rgba(217, 79, 79, 0.7);
 }
 
 .chat-message {
-  padding: 3px 0;
+  padding: 4px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
   word-break: break-word;
 }
 
+/* ---- Mobile Drawer / Sheet ---- */
+@media (max-width: 1023px) {
+  .mobile-aside-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.65);
+    z-index: 45;
+  }
+  .mobile-aside-backdrop.open {
+    display: block;
+  }
+  .mobile-sheet {
+    position: fixed !important;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-height: 78dvh;
+    z-index: 50;
+    border-top: 1px solid var(--border-line) !important;
+    border-radius: 12px 12px 0 0;
+    transform: translateY(105%);
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+    overflow-y: auto !important;
+  }
+  .mobile-sheet.open {
+    transform: translateY(0);
+  }
+}
+
 /* ---- Custom Scrollbar ---- */
-::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-track { background: #18181b; }
-::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 3px; }
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: var(--bg-canvas); }
+::-webkit-scrollbar-thumb { background: #33383f; border-radius: 3px; }

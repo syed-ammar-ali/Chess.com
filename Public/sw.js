@@ -1,6 +1,5 @@
-const CACHE_NAME = "chess-master-v1";
-const STATIC_ASSETS = [
-  "/css/game.css",
+const CACHE_NAME = "chess-master-v2";
+const IMMUTABLE_ASSETS = [
   "/images/icon.svg",
   "/sounds/move.mp3",
   "/sounds/capture.mp3",
@@ -12,7 +11,7 @@ const STATIC_ASSETS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => {})
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(IMMUTABLE_ASSETS)).catch(() => {})
   );
   self.skipWaiting();
 });
@@ -37,7 +36,21 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (STATIC_ASSETS.includes(url.pathname)) {
+  // Network-first for stylesheets so layout updates apply immediately
+  if (url.pathname.startsWith("/css/")) {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone)).catch(() => {});
+          return res;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  if (IMMUTABLE_ASSETS.includes(url.pathname)) {
     event.respondWith(
       caches.match(event.request).then((cached) => cached || fetch(event.request))
     );

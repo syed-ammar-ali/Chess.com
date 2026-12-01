@@ -2,43 +2,64 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Match Room — Chess Master</title>
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" href="/images/icon.svg" type="image/svg+xml" />
-    <meta name="theme-color" content="#059669" />
+    <meta name="theme-color" content="#111214" />
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&family=JetBrains+Mono:wght@500;700&display=swap"
       rel="stylesheet"
     />
 
     <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="/css/game.css" />
+    <link rel="stylesheet" href="/css/game.css?v=2" />
   </head>
-  <body class="bg-zinc-950 text-zinc-100 min-h-screen lg:h-screen w-screen overflow-y-auto lg:overflow-hidden flex flex-col lg:flex-row antialiased">
+  <body class="bg-[#111214] text-[#edeae4] h-[100dvh] w-screen overflow-hidden flex flex-col lg:flex-row antialiased">
+
+    <!-- Mobile Top Bar -->
+    <header class="lg:hidden flex items-center justify-between px-3 pt-[max(6px,env(safe-area-inset-top,0px))] pb-1.5 border-b border-[#2a2e33] bg-[#181a1d] shrink-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <a href="/lobby" class="w-9 h-9 rounded-md bg-[#202327] border border-[#2a2e33] flex items-center justify-center text-[#edeae4]" title="Lobby">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </a>
+        <div class="min-w-0">
+          <div class="font-bold text-xs tracking-tight text-[#edeae4] truncate">Chess Master</div>
+          <div id="mobile-sub-status" class="text-[11px] text-[#8c929c] truncate">Match Room</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" data-proxy-click="btn-sound-toggle" class="w-9 h-9 rounded-md bg-[#202327] border border-[#2a2e33] flex items-center justify-center text-[#edeae4] cursor-pointer" title="Toggle Sound" aria-label="Toggle Sound">
+          <svg class="sound-svg-on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <svg class="sound-svg-off hidden text-[#8c929c]" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
+        </button>
+        <button type="button" data-open-sheet="panel" class="w-9 h-9 rounded-md bg-[#202327] border border-[#2a2e33] flex items-center justify-center text-[#edeae4] cursor-pointer" title="Settings & Chat" aria-label="Open Panel">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        </button>
+      </div>
+    </header>
 
     <!-- Main Chess Arena -->
-    <main class="flex-1 lg:h-full min-w-0 flex flex-col items-center justify-center p-2 sm:p-3 lg:overflow-hidden">
+    <main class="flex-1 min-h-0 min-w-0 flex flex-col items-center justify-center px-1.5 py-1 sm:p-3 overflow-hidden">
 
-      <!-- Top Player Card -->
-      <div id="opponent-card" class="w-full max-w-[var(--board-size)] bg-zinc-900/85 border border-zinc-800/80 rounded-xl px-3.5 py-1.5 sm:py-2 flex items-center justify-between shadow-md mb-1.5 transition-all">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div id="opponent-avatar" class="w-8 h-8 rounded-lg bg-zinc-800 flex items-center justify-center font-bold text-base border border-zinc-700 shadow-inner overflow-hidden shrink-0">
-            ♟
-          </div>
+      <!-- Top Player Strip -->
+      <div id="opponent-card" class="w-full max-w-[var(--board-size)] bg-[#181a1d] border border-[#2a2e33] rounded-md px-2.5 py-1.5 flex items-center justify-between mb-1 shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <div id="opponent-avatar" class="w-7 h-7 rounded bg-[#202327] flex items-center justify-center border border-[#2a2e33] overflow-hidden shrink-0"></div>
           <div class="min-w-0">
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-1.5">
               <span id="opponent-name" class="font-bold text-xs sm:text-sm tracking-tight truncate">Opponent</span>
-              <span id="opponent-badge" class="text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-zinc-800 text-zinc-400">Black</span>
+              <span id="opponent-badge" class="text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-[#202327] text-[#8c929c]">Black</span>
             </div>
-            <div id="opponent-captured" class="text-xs text-zinc-400 min-h-[16px] tracking-wide flex items-center gap-1 select-none"></div>
+            <div id="opponent-captured" class="text-xs text-[#8c929c] min-h-[14px] flex items-center gap-0.5 select-none"></div>
           </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <div id="opponent-turn-indicator" class="hidden text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 animate-pulse">
+          <div id="opponent-turn-indicator" class="hidden text-[11px] font-semibold px-2 py-0.5 rounded bg-[#202327] text-[#d4a345] border border-[#d4a345]/40">
             Thinking...
           </div>
           <div id="opponent-timer" class="player-timer hidden">10:00</div>
@@ -46,152 +67,223 @@
       </div>
 
       <!-- Chessboard -->
-      <div class="chessboard-container">
+      <div class="chessboard-container shrink-0">
         <div class="chessboard"></div>
 
         <!-- Promotion Modal -->
-        <div
-          id="promotion-modal"
-          class="hidden absolute inset-0 bg-black/70 backdrop-blur-sm rounded-lg flex items-center justify-center z-50 p-4"
-        >
-          <div class="bg-zinc-900 border border-zinc-700 rounded-xl p-5 shadow-2xl text-center max-w-xs w-full">
-            <h3 class="text-sm font-bold text-zinc-200 uppercase tracking-wider mb-2">Pawn Promotion</h3>
-            <p class="text-xs text-zinc-400 mb-4">Choose your piece:</p>
-            <div class="grid grid-cols-4 gap-2.5" id="promotion-options"></div>
+        <div id="promotion-modal" class="hidden absolute inset-0 bg-black/75 rounded-md flex items-center justify-center z-50 p-4">
+          <div class="bg-[#181a1d] border border-[#2a2e33] rounded-lg p-4 shadow-2xl text-center max-w-xs w-full">
+            <h3 class="text-xs font-bold text-[#edeae4] uppercase tracking-wider mb-1">Promote Pawn</h3>
+            <p class="text-[11px] text-[#8c929c] mb-3">Select replacement piece</p>
+            <div class="grid grid-cols-4 gap-2" id="promotion-options"></div>
           </div>
         </div>
       </div>
 
-      <!-- Bottom Player Card -->
-      <div id="player-card" class="w-full max-w-[var(--board-size)] bg-zinc-900/85 border border-zinc-800/80 rounded-xl px-3.5 py-1.5 sm:py-2 flex items-center justify-between shadow-md mt-1.5 transition-all">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div id="player-avatar" class="w-8 h-8 rounded-lg bg-zinc-800 flex items-center justify-center font-bold text-base border border-zinc-700 shadow-inner overflow-hidden shrink-0">
-            ♙
-          </div>
+      <!-- Bottom Player Strip -->
+      <div id="player-card" class="w-full max-w-[var(--board-size)] bg-[#181a1d] border border-[#2a2e33] rounded-md px-2.5 py-1.5 flex items-center justify-between mt-1 shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <div id="player-avatar" class="w-7 h-7 rounded bg-[#202327] flex items-center justify-center border border-[#2a2e33] overflow-hidden shrink-0"></div>
           <div class="min-w-0">
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-1.5">
               <span id="player-name" class="font-bold text-xs sm:text-sm tracking-tight truncate">You</span>
-              <span id="player-badge" class="text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400">White</span>
+              <span id="player-badge" class="text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-[#1b2816] text-[#81b64c]">White</span>
             </div>
-            <div id="player-captured" class="text-xs text-zinc-400 min-h-[16px] tracking-wide flex items-center gap-1 select-none"></div>
+            <div id="player-captured" class="text-xs text-[#8c929c] min-h-[14px] flex items-center gap-0.5 select-none"></div>
           </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <div id="player-turn-indicator" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          <div id="player-turn-indicator" class="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#1b2816] text-[#edf5e4] border border-[#6b993f]/50 flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-[#81b64c]"></span>
             Your Turn
           </div>
           <div id="player-timer" class="player-timer hidden">10:00</div>
         </div>
       </div>
 
+      <!-- Mobile Live Coach / Invite / Draw Strip -->
+      <div id="mobile-coach-strip" class="hidden lg:hidden w-full max-w-[var(--board-size)] bg-[#181a1d] border border-[#d4a345]/40 rounded-md px-2.5 py-1.5 mt-1 shrink-0 space-y-1">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-[#d4a345] shrink-0">Ammar</span>
+            <span id="mobile-coach-badge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#202327] text-[#edeae4] shrink-0"></span>
+            <span id="mobile-coach-acc" class="mono-num text-[10px] font-bold text-[#81b64c] px-1">--</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" data-proxy-click="btn-coach-hint" class="min-h-[28px] px-2 rounded bg-[#202327] border border-[#2a2e33] text-[11px] font-semibold text-[#edeae4] cursor-pointer">Best</button>
+            <button type="button" data-open-sheet="panel" class="min-h-[28px] px-2 rounded bg-[#2b2314] border border-[#d4a345]/40 text-[11px] font-semibold text-[#f7e6bf] cursor-pointer">Ask</button>
+          </div>
+        </div>
+        <p id="mobile-coach-line" class="text-[11px] text-[#edeae4] leading-snug line-clamp-2" data-open-sheet="panel" role="button">Make your move.</p>
+      </div>
+
+      <!-- Mobile Invite Quick Strip -->
+      <div id="mobile-invite-strip" class="hidden lg:hidden w-full max-w-[var(--board-size)] bg-[#1b2816] border border-[#6b993f]/50 rounded-md px-2.5 py-1.5 mt-1 flex items-center justify-between gap-2 shrink-0">
+        <span class="text-[11px] text-[#edf5e4] font-medium truncate">Waiting for friend to join</span>
+        <button type="button" data-proxy-click="btn-copy-invite" class="min-h-[30px] px-2.5 rounded bg-[#6b993f] text-white text-[11px] font-bold shrink-0 cursor-pointer">Copy Link</button>
+      </div>
+
     </main>
 
-    <!-- Sidebar -->
-    <aside class="w-full lg:w-84 xl:w-96 h-auto lg:h-full bg-zinc-900/70 border-t lg:border-t-0 lg:border-l border-zinc-800/80 flex flex-col p-3.5 gap-2.5 overflow-hidden backdrop-blur z-10 shrink-0">
+    <!-- Mobile Bottom Action Dock -->
+    <nav class="lg:hidden bg-[#181a1d] border-t border-[#2a2e33] grid grid-cols-4 pb-[env(safe-area-inset-bottom,0px)] shrink-0 z-30" aria-label="Match controls">
+      <button type="button" data-proxy-click="btn-draw" class="min-h-[52px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-[#8c929c] cursor-pointer">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/></svg>
+        <span>Draw</span>
+      </button>
+      <button type="button" data-proxy-click="btn-resign" id="mobile-btn-resign" class="min-h-[52px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-[#d94f4f] cursor-pointer">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+        <span id="mobile-resign-label">Resign</span>
+      </button>
+      <button type="button" data-proxy-click="btn-flip" class="min-h-[52px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-[#8c929c] cursor-pointer">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+        <span>Flip</span>
+      </button>
+      <button type="button" data-open-sheet="panel" class="min-h-[52px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-[#8c929c] cursor-pointer">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        <span>Moves</span>
+      </button>
+    </nav>
 
-      <!-- Header & Controls -->
-      <div class="flex items-center justify-between pb-2.5 border-b border-zinc-800/80">
-        <div class="flex items-center gap-2">
-          <a href="/lobby" class="w-8 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-500 flex items-center justify-center font-bold text-lg shadow-lg shadow-emerald-950/50 transition" title="Back to Lobby">
-            ♛
+    <!-- Mobile Backdrop -->
+    <div id="mobile-aside-backdrop" class="mobile-aside-backdrop lg:hidden"></div>
+
+    <!-- Desktop Sidebar / Mobile Bottom Sheet -->
+    <aside id="game-sidebar" class="mobile-sheet w-full lg:w-[376px] xl:w-[400px] lg:h-full bg-[#181a1d] border-l border-[#2a2e33] flex flex-col p-3.5 gap-2.5 overflow-y-auto shrink-0">
+
+      <!-- Mobile Sheet Handle -->
+      <div class="lg:hidden flex items-center justify-between pb-2 border-b border-[#2a2e33]">
+        <span class="text-xs font-bold uppercase tracking-wider text-[#8c929c]">Match &amp; Controls</span>
+        <button type="button" id="btn-close-sheet" class="min-h-[34px] px-3 rounded bg-[#202327] border border-[#2a2e33] text-xs font-semibold text-[#edeae4] cursor-pointer">Done</button>
+      </div>
+
+      <!-- Desktop Header & Controls -->
+      <div class="hidden lg:flex items-center justify-between pb-2.5 border-b border-[#2a2e33]">
+        <div class="flex items-center gap-2 min-w-0">
+          <a href="/lobby" class="w-8 h-8 rounded-md bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] flex items-center justify-center shrink-0 transition" title="Back to Lobby">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#81b64c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19h14"/><path d="M7 16h10l1-8-3 2-3-5-3 5-3-2 1 8Z"/></svg>
           </a>
-          <div>
-            <h1 class="font-bold text-sm leading-tight tracking-tight flex items-center gap-1.5">
-              Chess Master <span class="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-1.5 py-0.5 rounded-full font-semibold">Live</span>
-            </h1>
-            <p class="text-[11px] text-zinc-400">Ranked Match Room</p>
+          <div class="min-w-0">
+            <h1 class="font-bold text-sm leading-tight tracking-tight text-[#edeae4]">Chess Master</h1>
+            <p class="text-[11px] text-[#8c929c]">Ranked Room</p>
           </div>
         </div>
 
         <div class="flex items-center gap-1.5">
-          <button id="btn-sound-toggle" class="p-2 rounded-lg bg-zinc-800/80 hover:bg-zinc-800 text-zinc-300 hover:text-white transition text-xs border border-zinc-700/50 cursor-pointer" title="Toggle Sound">
-            <span id="sound-icon">🔊</span>
+          <button id="btn-sound-toggle" class="w-8 h-8 rounded-md bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] text-[#edeae4] transition flex items-center justify-center cursor-pointer" title="Toggle Sound (M)">
+            <span id="sound-icon" class="flex items-center justify-center">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </span>
           </button>
-          <button id="btn-flip" class="p-2 rounded-lg bg-zinc-800/80 hover:bg-zinc-800 text-zinc-300 hover:text-white transition text-xs border border-zinc-700/50 cursor-pointer" title="Flip Board">
-            🔄
+          <button id="btn-flip" class="w-8 h-8 rounded-md bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] text-[#edeae4] transition flex items-center justify-center cursor-pointer" title="Flip Board (F)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
           </button>
-          <button id="btn-draw" class="px-2 py-2 rounded-lg bg-zinc-800/80 hover:bg-zinc-700 text-zinc-200 transition text-xs font-semibold border border-zinc-700/50 cursor-pointer" title="Offer Draw">
-            🤝
+          <button id="btn-draw" class="h-8 px-2.5 rounded-md bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] text-[#edeae4] transition text-[11px] font-semibold cursor-pointer" title="Offer Draw">
+            Draw
           </button>
-          <button id="btn-resign" class="px-2.5 py-2 rounded-lg bg-rose-600/85 hover:bg-rose-600 text-white transition text-xs font-semibold shadow-sm cursor-pointer" title="Resign Game">
-            🏳 Resign
+          <button id="btn-resign" class="h-8 px-2.5 rounded-md bg-[#311719] hover:bg-[#441e21] border border-[#d94f4f]/50 text-[#fca5a5] transition text-[11px] font-semibold cursor-pointer" title="Resign Game">
+            Resign
           </button>
         </div>
       </div>
 
-      <!-- Invite Friend Banner (shown while waiting for second player) -->
-      <div id="invite-banner" class="hidden bg-emerald-950/40 border border-emerald-500/30 rounded-xl p-2.5 flex items-center justify-between gap-2">
-        <span class="text-xs text-emerald-200 font-medium">Share room link to invite opponent</span>
-        <button id="btn-copy-invite" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0 cursor-pointer">
-          🔗 Copy Link
+      <!-- Invite Friend Banner -->
+      <div id="invite-banner" class="hidden bg-[#1b2816] border border-[#6b993f]/50 rounded-md p-2.5 flex items-center justify-between gap-2">
+        <span class="text-xs text-[#edf5e4] font-medium">Share room link to invite opponent</span>
+        <button id="btn-copy-invite" class="min-h-[32px] px-2.5 py-1 rounded bg-[#6b993f] hover:bg-[#77a947] text-white text-xs font-bold shrink-0 cursor-pointer">
+          Copy Link
         </button>
       </div>
 
       <!-- Incoming Draw Offer Banner -->
-      <div id="draw-offer-banner" class="hidden bg-amber-950/50 border border-amber-500/40 rounded-xl p-2.5 flex items-center justify-between gap-2">
-        <span id="draw-offer-text" class="text-xs text-amber-200 font-semibold">Opponent offered a draw.</span>
+      <div id="draw-offer-banner" class="hidden bg-[#2b2314] border border-[#d4a345]/60 rounded-md p-2.5 flex items-center justify-between gap-2">
+        <span id="draw-offer-text" class="text-xs text-[#f7e6bf] font-semibold">Opponent offered a draw.</span>
         <div class="flex gap-1.5 shrink-0">
-          <button id="btn-accept-draw" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">Accept</button>
-          <button id="btn-decline-draw" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold cursor-pointer">Decline</button>
+          <button id="btn-accept-draw" class="min-h-[32px] px-2.5 py-1 rounded bg-[#6b993f] hover:bg-[#77a947] text-white text-xs font-bold cursor-pointer">Accept</button>
+          <button id="btn-decline-draw" class="min-h-[32px] px-2.5 py-1 rounded bg-[#202327] hover:bg-[#2a2e33] text-[#edeae4] text-xs font-semibold cursor-pointer">Decline</button>
         </div>
       </div>
 
       <!-- Match Status -->
-      <div class="bg-zinc-900/80 border border-zinc-800/80 rounded-xl p-3 shadow-sm">
-        <div class="flex items-center justify-between mb-1.5">
-          <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Match Status</span>
-          <span id="opening-badge" class="hidden text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/20 truncate max-w-[180px]"></span>
+      <div class="border border-[#2a2e33] bg-[#141518] rounded-md p-2.5">
+        <div class="flex items-center justify-between mb-1.5 gap-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-[#8c929c]">Status</span>
+          <span id="opening-badge" class="hidden text-[10px] font-semibold px-2 py-0.5 rounded bg-[#202327] text-[#d4a345] border border-[#2a2e33] truncate max-w-[200px]"></span>
         </div>
-        <div id="status-banner" class="p-2 rounded-lg bg-zinc-800/60 border border-zinc-700/40 text-xs font-medium flex items-center gap-2 text-zinc-200">
-          <span id="status-icon">♙</span>
+        <div id="status-banner" class="p-2 rounded bg-[#202327] border border-[#2a2e33] text-xs font-medium flex items-center gap-2 text-[#edeae4]">
+          <span id="status-icon" class="w-4 h-4 shrink-0"></span>
           <span id="status-text">Connecting...</span>
         </div>
 
-        <div class="mt-2 grid grid-cols-2 gap-2 text-xs text-zinc-400">
-          <div class="bg-zinc-800/40 p-2 rounded-lg border border-zinc-800 flex flex-col min-w-0">
-            <span class="text-zinc-500 text-[10px] uppercase font-bold">White</span>
-            <span id="white-status" class="font-medium text-zinc-300 mt-0.5 truncate">Waiting...</span>
+        <div class="mt-2 grid grid-cols-2 gap-2 text-xs text-[#8c929c]">
+          <div class="bg-[#181a1d] px-2.5 py-1.5 rounded border border-[#2a2e33] flex flex-col min-w-0">
+            <span class="text-[#8c929c] text-[10px] uppercase font-bold">White</span>
+            <span id="white-status" class="font-medium text-[#edeae4] mt-0.5 truncate">Waiting...</span>
           </div>
-          <div class="bg-zinc-800/40 p-2 rounded-lg border border-zinc-800 flex flex-col min-w-0">
-            <span class="text-zinc-500 text-[10px] uppercase font-bold">Black</span>
-            <span id="black-status" class="font-medium text-zinc-300 mt-0.5 truncate">Waiting...</span>
+          <div class="bg-[#181a1d] px-2.5 py-1.5 rounded border border-[#2a2e33] flex flex-col min-w-0">
+            <span class="text-[#8c929c] text-[10px] uppercase font-bold">Black</span>
+            <span id="black-status" class="font-medium text-[#edeae4] mt-0.5 truncate">Waiting...</span>
           </div>
         </div>
       </div>
 
+      <!-- Master Ammar AI Coach Panel (shown in AI matches) -->
+      <div id="magnus-coach-card" class="hidden border border-[#d4a345]/45 bg-[#141518] rounded-md p-2.5 flex flex-col gap-2 shrink-0">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="w-2 h-2 rounded-sm bg-[#d4a345] shrink-0"></span>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-[#d4a345] truncate">Master Ammar · Coach</span>
+            <span id="coach-move-badge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#202327] text-[#edeae4]"></span>
+          </div>
+          <span id="coach-accuracy-badge" class="mono-num text-[10px] font-bold px-2 py-0.5 rounded bg-[#1b2816] text-[#81b64c] border border-[#6b993f]/40">Acc: --</span>
+        </div>
+
+        <p id="coach-message" class="text-xs text-[#edeae4] leading-relaxed bg-[#181a1d] border border-[#2a2e33] rounded p-2 min-h-[44px]">
+          Make your move! I'm Master Ammar — I'll play in Magnus Carlsen's style to win and coach you.
+        </p>
+
+        <div class="flex gap-1.5">
+          <button id="btn-coach-hint" class="min-h-[36px] px-2.5 rounded bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] text-[#edeae4] text-[11px] font-bold cursor-pointer transition shrink-0">
+            Best Move
+          </button>
+          <input id="coach-ask-input" type="text" maxlength="300" placeholder="Ask Master Ammar..."
+            class="flex-1 min-h-[36px] bg-[#181a1d] border border-[#2a2e33] rounded px-2.5 py-1 text-xs text-[#edeae4] outline-none focus:border-[#d4a345]" />
+          <button id="btn-coach-ask" class="min-h-[36px] px-3 rounded bg-[#d4a345] hover:bg-[#dfa942] text-[#111214] text-[11px] font-bold cursor-pointer transition">Ask</button>
+        </div>
+      </div>
+
       <!-- Move History -->
-      <div class="bg-zinc-900/80 border border-zinc-800/80 rounded-xl p-3 flex-1 min-h-[110px] flex flex-col shadow-sm overflow-hidden">
+      <div class="border border-[#2a2e33] bg-[#141518] rounded-md p-2.5 flex-1 min-h-[110px] flex flex-col overflow-hidden">
         <div class="flex items-center justify-between mb-1.5">
-          <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Move History</span>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-[#8c929c]">Moves</span>
           <div class="flex items-center gap-2">
-            <button id="btn-copy-pgn" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 cursor-pointer" title="Copy PGN">📋 PGN</button>
-            <span id="move-count" class="text-[11px] font-semibold text-zinc-500">0 moves</span>
+            <button id="btn-copy-pgn" class="min-h-[28px] text-[11px] font-semibold px-2 py-0.5 rounded bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] text-[#edeae4] cursor-pointer" title="Copy PGN">Copy PGN</button>
+            <span id="move-count" class="mono-num text-[11px] text-[#8c929c]">0 moves</span>
           </div>
         </div>
 
         <div id="move-history-container" class="flex-1 overflow-y-auto pr-1 text-xs">
-          <table class="w-full border-collapse">
-            <thead class="sticky top-0 bg-zinc-900/95 backdrop-blur z-10">
-              <tr class="text-zinc-500 border-b border-zinc-800/60 text-left text-[11px]">
+          <table class="w-full border-collapse mono-num">
+            <thead class="sticky top-0 bg-[#141518] z-10">
+              <tr class="text-[#8c929c] border-b border-[#2a2e33] text-left text-[11px]">
                 <th class="w-10 font-medium py-1">#</th>
                 <th class="font-medium py-1">White</th>
                 <th class="font-medium py-1">Black</th>
               </tr>
             </thead>
-            <tbody id="move-history-body" class="divide-y divide-zinc-800/30"></tbody>
+            <tbody id="move-history-body" class="divide-y divide-[#2a2e33]/40"></tbody>
           </table>
-          <div id="empty-history" class="py-6 text-center text-zinc-600 text-xs">
-            Moves will appear here as you play
+          <div id="empty-history" class="py-6 text-center text-[#69707a] text-xs">
+            Moves appear here as you play
           </div>
         </div>
       </div>
 
       <!-- Theme, Piece Style & Speed -->
-      <div class="bg-zinc-900/80 border border-zinc-800/80 rounded-xl p-2.5 grid grid-cols-3 gap-2 shadow-sm">
+      <div class="border border-[#2a2e33] bg-[#141518] rounded-md p-2.5 grid grid-cols-3 gap-2 shrink-0">
         <div>
-          <label for="board-theme-select" class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">Theme</label>
-          <select id="board-theme-select" class="w-full bg-zinc-800 border border-zinc-700/70 rounded-lg px-2 py-1 text-xs text-zinc-200 outline-none focus:border-emerald-500">
+          <label for="board-theme-select" class="text-[10px] font-bold uppercase tracking-wider text-[#8c929c] block mb-1">Board</label>
+          <select id="board-theme-select" class="w-full min-h-[36px] bg-[#202327] border border-[#2a2e33] rounded px-2 py-1 text-xs text-[#edeae4] outline-none focus:border-[#6b993f]">
             <option value="classic">Classic</option>
             <option value="walnut">Walnut</option>
             <option value="ice">Ice</option>
@@ -199,8 +291,8 @@
           </select>
         </div>
         <div>
-          <label for="piece-set-select" class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">Pieces</label>
-          <select id="piece-set-select" class="w-full bg-zinc-800 border border-zinc-700/70 rounded-lg px-2 py-1 text-xs text-zinc-200 outline-none focus:border-emerald-500">
+          <label for="piece-set-select" class="text-[10px] font-bold uppercase tracking-wider text-[#8c929c] block mb-1">Pieces</label>
+          <select id="piece-set-select" class="w-full min-h-[36px] bg-[#202327] border border-[#2a2e33] rounded px-2 py-1 text-xs text-[#edeae4] outline-none focus:border-[#6b993f]">
             <option value="cburnett">Cburnett</option>
             <option value="merida">Merida</option>
             <option value="alpha">Alpha</option>
@@ -208,8 +300,8 @@
           </select>
         </div>
         <div>
-          <label for="anim-speed-select" class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">Speed</label>
-          <select id="anim-speed-select" class="w-full bg-zinc-800 border border-zinc-700/70 rounded-lg px-2 py-1 text-xs text-zinc-200 outline-none focus:border-emerald-500">
+          <label for="anim-speed-select" class="text-[10px] font-bold uppercase tracking-wider text-[#8c929c] block mb-1">Speed</label>
+          <select id="anim-speed-select" class="w-full min-h-[36px] bg-[#202327] border border-[#2a2e33] rounded px-2 py-1 text-xs text-[#edeae4] outline-none focus:border-[#6b993f]">
             <option value="turbo">Turbo</option>
             <option value="snappy" selected>Snappy</option>
             <option value="smooth">Smooth</option>
@@ -217,58 +309,30 @@
         </div>
       </div>
 
-      <!-- Master Ammar AI Coach Panel (shown in AI matches) -->
-      <div id="magnus-coach-card" class="hidden bg-zinc-900/90 border border-indigo-500/35 rounded-xl p-2.5 flex flex-col gap-1.5 shadow-sm shrink-0">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-1.5 min-w-0">
-            <span class="text-xs">♛</span>
-            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-300 truncate">Master Ammar · Coach</span>
-            <span id="coach-move-badge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-200"></span>
-          </div>
-          <span id="coach-accuracy-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Acc: --</span>
-        </div>
-
-        <p id="coach-message" class="text-[11px] text-zinc-200 leading-relaxed bg-zinc-950/60 border border-zinc-800/80 rounded-lg p-2 min-h-[44px]">
-          Make your move! I'm Master Ammar — I'll play in Magnus Carlsen's style to win and coach you.
-        </p>
-
-        <div class="flex gap-1.5">
-          <button id="btn-coach-hint" class="px-2 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/30 text-sky-300 text-[10px] font-bold cursor-pointer transition shrink-0">
-            💡 Best
-          </button>
-          <input id="coach-ask-input" type="text" maxlength="300" placeholder="Ask Master Ammar..."
-            class="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1 text-[11px] text-zinc-200 outline-none focus:border-indigo-500" />
-          <button id="btn-coach-ask" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold cursor-pointer transition">Ask</button>
-        </div>
-      </div>
-
       <!-- In-Game Chat -->
-      <div id="chat-card" class="bg-zinc-900/80 border border-zinc-800/80 rounded-xl p-2.5 flex flex-col gap-1.5 h-36 shrink-0">
+      <div id="chat-card" class="border border-[#2a2e33] bg-[#141518] rounded-md p-2.5 flex flex-col gap-1.5 h-36 shrink-0">
         <div class="flex items-center justify-between">
-          <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Chat</span>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-[#8c929c]">Chat</span>
           <div class="flex gap-1">
-            <button data-quick-chat="👋 Good luck!" class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 cursor-pointer">GLHF</button>
-            <button data-quick-chat="👏 Nice move!" class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 cursor-pointer">Nice!</button>
-            <button data-quick-chat="🤝 Good game!" class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 cursor-pointer">GG</button>
+            <button data-quick-chat="Good luck!" class="text-[10px] px-2 py-1 rounded bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] text-[#edeae4] cursor-pointer">GLHF</button>
+            <button data-quick-chat="Nice move!" class="text-[10px] px-2 py-1 rounded bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] text-[#edeae4] cursor-pointer">Nice</button>
+            <button data-quick-chat="Good game!" class="text-[10px] px-2 py-1 rounded bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] text-[#edeae4] cursor-pointer">GG</button>
           </div>
         </div>
-        <div id="chat-messages" class="flex-1 overflow-y-auto text-xs text-zinc-300 space-y-0.5"></div>
+        <div id="chat-messages" class="flex-1 overflow-y-auto text-xs text-[#edeae4] space-y-0.5"></div>
         <div class="flex gap-1.5">
-          <input id="chat-input" type="text" maxlength="200" placeholder="Send message..."
-            class="flex-1 bg-zinc-800 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-200 outline-none focus:border-emerald-500" />
-          <button id="chat-send" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-xs font-bold cursor-pointer">↑</button>
+          <input id="chat-input" type="text" maxlength="200" placeholder="Message..."
+            class="flex-1 min-h-[36px] bg-[#202327] border border-[#2a2e33] rounded px-2.5 py-1 text-xs text-[#edeae4] outline-none focus:border-[#6b993f]" />
+          <button id="chat-send" class="min-h-[36px] px-3 bg-[#6b993f] hover:bg-[#77a947] text-white rounded text-xs font-bold cursor-pointer">Send</button>
         </div>
       </div>
 
     </aside>
 
-    <!-- Check Edge Flash Overlay -->
     <div id="check-flash-overlay"></div>
 
-    <!-- Toast Container -->
-    <div id="toast-container" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+    <div id="toast-container" class="fixed top-14 lg:top-auto lg:bottom-6 right-3 lg:right-6 z-50 flex flex-col gap-2 max-w-[300px] pointer-events-none"></div>
 
-    <!-- Scripts -->
     <script
       src="https://cdn.socket.io/4.8.1/socket.io.min.js"
       integrity="sha384-mkQ3/7FUtcGyoppY6bz/PORYoGqOl7/aSUMn2ymDOJcapfS6PHqxhRTMh1RR0Q6+"

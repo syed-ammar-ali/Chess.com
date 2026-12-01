@@ -2,33 +2,49 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Game Review — Chess Master</title>
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" href="/images/icon.svg" type="image/svg+xml" />
-    <meta name="theme-color" content="#059669" />
+    <meta name="theme-color" content="#111214" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&family=JetBrains+Mono:wght@500;700&display=swap"
       rel="stylesheet"
     />
     <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="/css/game.css" />
+    <link rel="stylesheet" href="/css/game.css?v=2" />
   </head>
-  <body class="bg-zinc-950 text-zinc-100 min-h-screen lg:h-screen w-screen overflow-y-auto lg:overflow-hidden flex flex-col lg:flex-row antialiased">
+  <body class="bg-[#111214] text-[#edeae4] min-h-[100dvh] lg:h-[100dvh] w-screen overflow-y-auto lg:overflow-hidden flex flex-col lg:flex-row antialiased">
 
-    <main class="flex-1 lg:h-full min-w-0 flex flex-col items-center justify-center p-3 lg:overflow-hidden">
-      <div class="w-full max-w-[var(--board-size)] bg-zinc-900/85 border border-zinc-800/80 rounded-xl px-3.5 py-2 flex items-center justify-between mb-1.5">
-        <span id="review-black-name" class="font-bold text-xs sm:text-sm text-zinc-200">Black</span>
-        <span id="review-result-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-zinc-800 text-zinc-300">Loading...</span>
+    <!-- Mobile Top Bar -->
+    <header class="lg:hidden flex items-center justify-between px-3 pt-[max(6px,env(safe-area-inset-top,0px))] pb-1.5 border-b border-[#2a2e33] bg-[#181a1d] shrink-0">
+      <div class="flex items-center gap-2">
+        <a href="/lobby" class="w-9 h-9 rounded-md bg-[#202327] border border-[#2a2e33] flex items-center justify-center text-[#edeae4]" title="Back to Lobby">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </a>
+        <div>
+          <div class="font-bold text-xs text-[#edeae4]">Game Review</div>
+          <div id="review-step-mobile" class="mono-num text-[11px] text-[#8c929c]">Replay</div>
+        </div>
+      </div>
+      <button type="button" onclick="document.getElementById('btn-review-flip')?.click()" class="w-9 h-9 rounded-md bg-[#202327] border border-[#2a2e33] flex items-center justify-center text-[#edeae4] cursor-pointer" title="Flip Board">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+      </button>
+    </header>
+
+    <main class="flex-1 lg:h-full min-w-0 flex flex-col items-center justify-center px-2 py-2 sm:p-3 lg:overflow-hidden">
+      <div class="w-full max-w-[var(--board-size)] bg-[#181a1d] border border-[#2a2e33] rounded-md px-3 py-1.5 flex items-center justify-between mb-1">
+        <span id="review-black-name" class="font-bold text-xs sm:text-sm text-[#edeae4] truncate">Black</span>
+        <span id="review-result-badge" class="mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-[#202327] border border-[#2a2e33] text-[#edeae4] shrink-0">Loading...</span>
       </div>
 
-      <div class="flex items-stretch gap-2">
+      <div class="flex items-stretch gap-1.5">
         <!-- Stockfish Evaluation Bar -->
-        <div id="eval-bar-wrap" class="w-5 rounded-lg bg-zinc-900 border border-zinc-800 overflow-hidden flex flex-col justify-end relative h-[var(--board-size)]" title="Stockfish Position Evaluation">
-          <div id="eval-bar-white" class="w-full bg-zinc-100 transition-all duration-300" style="height: 50%"></div>
-          <span id="eval-score-label" class="absolute inset-x-0 top-1.5 text-center text-[9px] font-extrabold text-zinc-400 select-none">0.0</span>
+        <div id="eval-bar-wrap" class="w-4 sm:w-5 rounded bg-[#181a1d] border border-[#2a2e33] overflow-hidden flex flex-col justify-end relative h-[var(--board-size)]" title="Stockfish Position Evaluation">
+          <div id="eval-bar-white" class="w-full bg-[#edeae4] transition-all duration-300" style="height: 50%"></div>
+          <span id="eval-score-label" class="mono-num absolute inset-x-0 top-1 text-center text-[9px] font-bold text-[#8c929c] select-none">0.0</span>
         </div>
 
         <div class="chessboard-container">
@@ -36,59 +52,63 @@
         </div>
       </div>
 
-      <div class="w-full max-w-[var(--board-size)] bg-zinc-900/85 border border-zinc-800/80 rounded-xl px-3.5 py-2 flex items-center justify-between mt-1.5">
-        <span id="review-white-name" class="font-bold text-xs sm:text-sm text-zinc-200">White</span>
-        <span id="review-opening" class="text-xs text-indigo-300 font-semibold truncate max-w-[260px]"></span>
+      <div class="w-full max-w-[var(--board-size)] bg-[#181a1d] border border-[#2a2e33] rounded-md px-3 py-1.5 flex items-center justify-between mt-1">
+        <span id="review-white-name" class="font-bold text-xs sm:text-sm text-[#edeae4] truncate">White</span>
+        <span id="review-opening" class="text-[11px] text-[#d4a345] font-semibold truncate max-w-[240px]"></span>
       </div>
     </main>
 
-    <aside class="w-full lg:w-84 xl:w-96 h-auto lg:h-full bg-zinc-900/70 border-t lg:border-t-0 lg:border-l border-zinc-800/80 flex flex-col p-4 gap-3.5 overflow-hidden backdrop-blur shrink-0">
-      <div class="flex items-center justify-between pb-3 border-b border-zinc-800/80">
+    <aside class="w-full lg:w-[376px] xl:w-[400px] h-auto lg:h-full bg-[#181a1d] border-t lg:border-t-0 lg:border-l border-[#2a2e33] flex flex-col p-3.5 gap-3 pb-[calc(16px+env(safe-area-inset-bottom,0px))] overflow-hidden shrink-0">
+      <div class="hidden lg:flex items-center justify-between pb-3 border-b border-[#2a2e33]">
         <div class="flex items-center gap-2.5">
-          <a href="/lobby" class="w-8 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-500 flex items-center justify-center font-bold text-lg transition" title="Back to Lobby">♛</a>
+          <a href="/lobby" class="w-8 h-8 rounded-md bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] flex items-center justify-center transition" title="Back to Lobby">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#81b64c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19h14"/><path d="M7 16h10l1-8-3 2-3-5-3 5-3-2 1 8Z"/></svg>
+          </a>
           <div>
-            <h1 class="font-bold text-sm leading-tight">Game Replay</h1>
-            <p class="text-[11px] text-zinc-400" id="review-meta-sub">Use ◀ ▶ or Space to play</p>
+            <h1 class="font-bold text-sm leading-tight text-[#edeae4]">Game Replay</h1>
+            <p class="text-[11px] text-[#8c929c]" id="review-meta-sub">Arrows or Space to step</p>
           </div>
         </div>
-        <button id="btn-review-flip" class="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs border border-zinc-700 cursor-pointer" title="Flip Board">🔄</button>
+        <button id="btn-review-flip" class="w-8 h-8 rounded-md bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] flex items-center justify-center cursor-pointer" title="Flip Board">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+        </button>
+      </div>
+
+      <!-- Replay Controls (44px+ touch targets) -->
+      <div class="grid grid-cols-5 gap-1.5">
+        <button id="btn-first" class="min-h-[44px] rounded bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] font-bold text-xs mono-num cursor-pointer" title="Start">|&lt;</button>
+        <button id="btn-prev" class="min-h-[44px] rounded bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] font-bold text-xs mono-num cursor-pointer" title="Previous">&lt;</button>
+        <button id="btn-autoplay" class="min-h-[44px] rounded bg-[#6b993f] hover:bg-[#77a947] text-white font-bold text-xs cursor-pointer" title="Auto Play">Play</button>
+        <button id="btn-next" class="min-h-[44px] rounded bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] font-bold text-xs mono-num cursor-pointer" title="Next">&gt;</button>
+        <button id="btn-last" class="min-h-[44px] rounded bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] font-bold text-xs mono-num cursor-pointer" title="End">&gt;|</button>
       </div>
 
       <!-- Stockfish Engine Analysis Toggle -->
-      <div class="bg-zinc-900/80 border border-zinc-800/80 rounded-xl p-3 flex items-center justify-between gap-2">
+      <div class="border border-[#2a2e33] bg-[#141518] rounded-md p-2.5 flex items-center justify-between gap-2">
         <div class="min-w-0">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Stockfish Engine</div>
-          <div id="best-move-readout" class="text-xs font-semibold text-sky-300 truncate mt-0.5">Analysis off</div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-[#8c929c]">Stockfish Eval</div>
+          <div id="best-move-readout" class="mono-num text-xs font-semibold text-[#edeae4] truncate mt-0.5">Analysis off</div>
         </div>
-        <button id="btn-toggle-analysis" class="px-3 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-xs font-bold shrink-0 cursor-pointer transition">
+        <button id="btn-toggle-analysis" class="min-h-[36px] px-3 py-1.5 rounded bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] text-[#81b64c] text-xs font-bold shrink-0 cursor-pointer transition">
           Enable Eval
         </button>
       </div>
 
-      <!-- Replay Controls -->
-      <div class="grid grid-cols-5 gap-1.5">
-        <button id="btn-first" class="py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 font-bold text-xs cursor-pointer" title="Start">|&lt;</button>
-        <button id="btn-prev" class="py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 font-bold text-xs cursor-pointer" title="Previous">&lt;</button>
-        <button id="btn-autoplay" class="py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-bold text-xs cursor-pointer" title="Auto Play">▶</button>
-        <button id="btn-next" class="py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 font-bold text-xs cursor-pointer" title="Next">&gt;</button>
-        <button id="btn-last" class="py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 font-bold text-xs cursor-pointer" title="End">&gt;|</button>
-      </div>
-
       <!-- Move List -->
-      <div class="bg-zinc-900/80 border border-zinc-800/80 rounded-xl p-3 flex-1 min-h-[140px] flex flex-col overflow-hidden">
-        <div class="flex items-center justify-between mb-2">
-          <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Moves</span>
-          <span id="review-step-label" class="text-[11px] font-semibold text-zinc-400">0 / 0</span>
+      <div class="border border-[#2a2e33] bg-[#141518] rounded-md p-2.5 flex-1 min-h-[160px] flex flex-col overflow-hidden">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-[#8c929c]">Moves</span>
+          <span id="review-step-label" class="mono-num text-[11px] font-semibold text-[#8c929c]">0 / 0</span>
         </div>
         <div id="review-moves-scroll" class="flex-1 overflow-y-auto pr-1 text-xs">
-          <table class="w-full border-collapse">
-            <tbody id="review-moves-body" class="divide-y divide-zinc-800/30"></tbody>
+          <table class="w-full border-collapse mono-num">
+            <tbody id="review-moves-body" class="divide-y divide-[#2a2e33]/40"></tbody>
           </table>
         </div>
       </div>
 
-      <a href="/lobby" class="w-full py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-center text-xs font-bold text-zinc-200 border border-zinc-700 transition">
-        ← Back to Lobby
+      <a href="/lobby" class="min-h-[42px] rounded-md bg-[#202327] hover:bg-[#2a2e33] flex items-center justify-center text-xs font-bold text-[#edeae4] border border-[#2a2e33] transition">
+        Back to Lobby
       </a>
     </aside>
 
