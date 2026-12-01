@@ -1,6 +1,7 @@
 import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
 import { animate, spring } from "https://cdn.jsdelivr.net/npm/animejs@4.5.0/dist/bundles/anime.esm.min.js";
 import { playChessSound, unlockAudioOnGesture } from "/Javascripts/chessAudio.js";
+import { launchVipFireworks, stopVipFireworks } from "/Javascripts/celebration.js";
 import {
   pickMagnusBookMove,
   selectMagnusMove,
@@ -114,22 +115,10 @@ let practiceBasePly = 0;
 let practiceStartFen = null;
 let lastAppliedSkill = null;
 
-const PRACTICE_SETUPS = {
-  standard: { label: "Standard Starting Position", moves: [] },
-  najdorf: { label: "Sicilian Defense: Najdorf", moves: ["e4", "c5", "Nf3", "d6", "d4", "cxd4", "Nxd4", "Nf6", "Nc3", "a6"] },
-  ruy: { label: "Ruy Lopez: Morphy Defense", moves: ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6", "O-O", "Be7"] },
-  giuoco: { label: "Italian Game: Giuoco Piano", moves: ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "c3", "Nf6"] },
-  qgd: { label: "Queen's Gambit Declined", moves: ["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7"] },
-  kid: { label: "King's Indian Defense", moves: ["d4", "Nf6", "c4", "g6", "Nc3", "Bg7", "e4", "d6"] },
-  carokann: { label: "Caro-Kann: Classical", moves: ["e4", "c6", "d4", "d5", "Nc3", "dxe4", "Nxe4", "Bf5"] },
-  french: { label: "French Defense: Winawer", moves: ["e4", "e6", "d4", "d5", "Nc3", "Bb4"] },
-  london: { label: "London System", moves: ["d4", "d5", "Bf4", "Nf6", "e3", "c5", "c3"] },
-  gambit: { label: "King's Gambit Accepted", moves: ["e4", "e5", "f4", "exf4", "Nf3", "g5"] },
-  lucena: { label: "Endgame: Lucena Bridge", fen: "4K3/4P1k1/8/8/8/8/3r4/5R2 w - - 0 1" },
-  philidor: { label: "Endgame: Philidor Defense", fen: "4k3/8/8/4P3/4K3/8/r7/5R2 b - - 0 1" },
-  oppBishops: { label: "Endgame: Opposite-Color Bishops", fen: "8/5pk1/6p1/3B4/3P1P2/6P1/4b1K1/8 w - - 0 1" },
-  queenVsRook: { label: "Endgame: Queen vs Rook", fen: "4k3/8/3Q4/4K3/8/8/r7/8 w - - 0 1" },
-};
+const PRACTICE_SETUPS =
+  window.CHESS_SETUPS && Object.keys(window.CHESS_SETUPS).length
+    ? window.CHESS_SETUPS
+    : { standard: { label: "Standard Starting Position", moves: [] } };
 
 const COACH_LANG_ORDER = ["en", "id", "id-en"];
 const COACH_UI_COPY = {
@@ -714,10 +703,17 @@ function showGameOverOverlay({
   eloChange = null,
   opening = null,
   gameId = null,
+  vipWin = false,
 }) {
   document.getElementById("checkmate-overlay")?.remove();
+  stopVipFireworks();
 
   const isRoomGame = !!window.roomId;
+  const showVipCelebration = Boolean(vipWin && window.__isVip === true);
+  if (showVipCelebration) {
+    launchVipFireworks({ durationMs: 5000 });
+  }
+
   let eloHtml = "";
   if (eloChange && (eloChange.white !== 0 || eloChange.black !== 0)) {
     const myDelta = playerRole === "b" ? eloChange.black : eloChange.white;
@@ -726,31 +722,35 @@ function showGameOverOverlay({
     eloHtml = `<div class="mono-num text-xs font-bold ${deltaColor} mb-2">Rating: ${sign}${myDelta} ELO</div>`;
   }
 
-  const openingHtml = opening
-    ? `<div class="text-xs text-[#8c929c] mb-4">${opening}</div>`
-    : `<div class="mb-4"></div>`;
-
-  const reviewBtnHtml = gameId
-    ? `<a href="/review/${gameId}" class="min-h-[42px] px-4 py-2 rounded-md bg-[#d4a345] hover:bg-[#dfa942] text-[#111214] font-bold text-xs flex items-center justify-center transition">Review</a>`
+  const vipBannerHtml = showVipCelebration
+    ? `<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#2b2314] border border-[#d4a345]/60 text-[10px] font-bold uppercase tracking-wider text-[#d4a345] mb-2">VIP · Queen of the Board</div>`
     : "";
+
+  const reviewBtnHtml =
+    gameId && window.__currentUser
+      ? `<a href="/review/${encodeURIComponent(gameId)}" class="min-h-[42px] px-4 py-2 rounded-md bg-[#d4a345] hover:bg-[#dfa942] text-[#111214] font-bold text-xs flex items-center justify-center transition">Review</a>`
+      : "";
 
   const lobbyBtnHtml = isRoomGame
-    ? `<a href="/lobby" class="min-h-[42px] px-4 py-2 rounded-md bg-[#202327] hover:bg-[#2a2e33] text-[#edeae4] font-semibold text-xs border border-[#2a2e33] flex items-center justify-center transition">Lobby</a>`
+    ? `<a href="${window.__currentUser ? "/lobby" : "/"}" class="min-h-[42px] px-4 py-2 rounded-md bg-[#202327] hover:bg-[#2a2e33] text-[#edeae4] font-semibold text-xs border border-[#2a2e33] flex items-center justify-center transition">${window.__currentUser ? "Lobby" : "Home"}</a>`
     : "";
 
-  const badgeIcon = isCheckmate
-    ? `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#81b64c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19h14"/><path d="M7 16h10l1-8-3 2-3-5-3 5-3-2 1 8Z"/></svg>`
-    : `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#d4a345" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="8" y1="12" x2="16" y2="12"/></svg>`;
+  const badgeStroke = showVipCelebration ? "#d4a345" : isCheckmate ? "#81b64c" : "#d4a345";
+  const badgeIcon =
+    isCheckmate || showVipCelebration
+      ? `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="${badgeStroke}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19h14"/><path d="M7 16h10l1-8-3 2-3-5-3 5-3-2 1 8Z"/></svg>`
+      : `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#d4a345" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="8" y1="12" x2="16" y2="12"/></svg>`;
 
   const overlay = document.createElement("div");
   overlay.id = "checkmate-overlay";
   overlay.innerHTML = `
     <div class="checkmate-card">
-      <div class="w-12 h-12 rounded-md bg-[#202327] border border-[#2a2e33] flex items-center justify-center mx-auto mb-3">${badgeIcon}</div>
+      <div class="w-12 h-12 rounded-md bg-[#202327] border ${showVipCelebration ? "border-[#d4a345]/60 bg-[#2b2314]" : "border-[#2a2e33]"} flex items-center justify-center mx-auto mb-3">${badgeIcon}</div>
+      ${vipBannerHtml}
       <h2 class="text-xl font-extrabold text-[#edeae4] tracking-tight mb-1"></h2>
       <p class="text-xs text-[#8c929c] mb-2"></p>
       ${eloHtml}
-      ${openingHtml}
+      <div class="opening-slot text-xs text-[#8c929c] mb-4"></div>
       <div class="grid grid-cols-2 gap-2">
         <button id="overlay-new-game"
           class="min-h-[42px] px-4 py-2 rounded-md bg-[#6b993f] hover:bg-[#77a947] text-white font-bold text-xs transition cursor-pointer">
@@ -767,9 +767,15 @@ function showGameOverOverlay({
   `;
   overlay.querySelector("h2").textContent = title;
   overlay.querySelector("p").textContent = subtitle;
+  const opSlot = overlay.querySelector(".opening-slot");
+  if (opSlot) {
+    if (opening) opSlot.textContent = opening;
+    else opSlot.classList.add("hidden");
+  }
   document.body.appendChild(overlay);
 
   overlay.querySelector("#overlay-new-game").addEventListener("click", () => {
+    stopVipFireworks();
     if (localAIMode) {
       startLocalAIMatch();
       document.getElementById("checkmate-overlay")?.remove();
@@ -1495,15 +1501,19 @@ function applyMoveLocally(move, { emitGameOver = false } = {}) {
   if (emitGameOver && chess.isGameOver()) {
     queuedPremove = null;
     premoveSourceSquare = null;
-    playSound("end");
     if (chess.isCheckmate()) {
       const winner = chess.turn() === (playerRole || "w") ? "Master Ammar" : "You";
+      const vipWin = winner === "You" && window.__isVip === true;
+      playSound(vipWin ? "vipWin" : "end");
       showGameOverOverlay({
         title: `${winner} ${winner === "You" ? "Win!" : "Wins!"}`,
         subtitle: `Checkmate! ${winner} won the match.`,
         isCheckmate: true,
+        opening: latestMeta?.opening || null,
+        vipWin,
       });
     } else {
+      playSound("end");
       showGameOverOverlay({
         title: "Game Drawn",
         subtitle: chess.isStalemate() ? "Draw by stalemate!" : "Game drawn.",
@@ -1715,7 +1725,8 @@ function syncMovesFromServer(meta) {
     localHistory.every((m, idx) => m === meta.moves[idx]);
   if (inSync && chess.fen() === meta.fen) return;
 
-  chess.reset();
+  if (meta.startFen) chess.load(meta.startFen);
+  else chess.reset();
   resetMoveHistory();
   for (const san of meta.moves) {
     try {
@@ -1933,6 +1944,7 @@ function attachSocketListeners() {
     playSound("error");
   });
 
+  let chatToastTimer = null;
   socket.on("chatMessage", ({ sender, text }) => {
     if (!chatMessages) return;
     const row = document.createElement("div");
@@ -1946,6 +1958,24 @@ function attachSocketListeners() {
     row.appendChild(bodySpan);
     chatMessages.appendChild(row);
     chatMessages.scrollTop = chatMessages.scrollHeight;
+
+    // Mobile unread indicator + brief floating preview pill when sheet is closed
+    const sidebar = document.getElementById("game-sidebar");
+    const myActiveName = window.__currentUser?.displayName || sessionStorage.getItem("chess_guest_name") || "";
+    const isFromOther = !myActiveName || sender !== myActiveName;
+    if (isFromOther && sidebar && !sidebar.classList.contains("open") && window.innerWidth < 1024) {
+      document.getElementById("mobile-chat-dot")?.classList.remove("hidden");
+      const pill = document.getElementById("mobile-chat-toast");
+      const pillSender = document.getElementById("mobile-chat-toast-sender");
+      const pillText = document.getElementById("mobile-chat-toast-text");
+      if (pill && pillSender && pillText) {
+        pillSender.textContent = `${sender}:`;
+        pillText.textContent = text;
+        pill.classList.remove("hidden");
+        if (chatToastTimer) clearTimeout(chatToastTimer);
+        chatToastTimer = setTimeout(() => pill.classList.add("hidden"), 4200);
+      }
+    }
   });
 
   socket.on("gameStatus", (status) => {
@@ -1956,7 +1986,9 @@ function attachSocketListeners() {
     }
 
     if (["checkmate", "timeout", "resign"].includes(status.type)) {
-      playSound("end");
+      const didHumanWin = !!(playerRole && status.winnerColor === playerRole && !status.aborted);
+      const vipWin = didHumanWin && window.__isVip === true;
+      playSound(vipWin ? "vipWin" : "end");
       showGameOverOverlay({
         title: `${status.winner} Wins!`,
         subtitle: status.message,
@@ -1964,6 +1996,7 @@ function attachSocketListeners() {
         eloChange: status.eloChange,
         opening: status.opening,
         gameId: status.gameId,
+        vipWin,
       });
       updateGameUI();
     } else if (status.type === "check") {
@@ -1979,6 +2012,7 @@ function attachSocketListeners() {
         gameId: status.gameId,
       });
     } else if (status.type === "reset") {
+      stopVipFireworks();
       gameEpoch += 1;
       coachSeq += 1;
       document.getElementById("checkmate-overlay")?.remove();
@@ -2008,6 +2042,7 @@ btnFlip?.addEventListener("click", () => {
 });
 
 function startLocalAIMatch() {
+  stopVipFireworks();
   gameEpoch += 1;
   coachSeq += 1;
   localAIMode = true;
@@ -2376,6 +2411,10 @@ boardElement?.addEventListener("contextmenu", (e) => {
   const setSheetOpen = (open) => {
     sidebar?.classList.toggle("open", open);
     backdrop?.classList.toggle("open", open);
+    if (open) {
+      document.getElementById("mobile-chat-dot")?.classList.add("hidden");
+      document.getElementById("mobile-chat-toast")?.classList.add("hidden");
+    }
   };
 
   document.querySelectorAll("[data-open-sheet]").forEach((el) => {
@@ -2466,18 +2505,61 @@ applySoundUIState();
 renderBoard();
 updateGameUI();
 
-// Connect Socket.IO on authenticated match rooms; /play defaults cleanly to solo Master Ammar table
-function connectSocket() {
+// Connect Socket.IO on match rooms (supports Google auth + casual guest invites); /play defaults to solo Master Ammar
+function connectSocket({ token = window.__firebaseToken || null, guestName = null } = {}) {
   if (socket) return;
-  socket = io({ auth: { token: window.__firebaseToken || null } });
+  const savedGuest = guestName || sessionStorage.getItem("chess_guest_name") || "Guest";
+  socket = io({
+    auth: {
+      token,
+      guestName: token ? null : savedGuest,
+    },
+  });
   attachSocketListeners();
 }
 
-if (window.requireRoomAuth) {
+function promptGuestThenConnect() {
+  const savedGuest = sessionStorage.getItem("chess_guest_name");
+  if (savedGuest) {
+    connectSocket({ token: null, guestName: savedGuest });
+    return;
+  }
+  const modal = document.getElementById("guest-join-modal");
+  const input = document.getElementById("guest-name-input");
+  const btn = document.getElementById("btn-guest-enter");
+  if (!modal || !input || !btn) {
+    connectSocket({ token: null, guestName: "Guest" });
+    return;
+  }
+  modal.classList.remove("hidden");
+  input.focus();
+
+  const submitGuest = () => {
+    const clean = input.value.trim().slice(0, 28) || "Guest";
+    sessionStorage.setItem("chess_guest_name", clean);
+    modal.classList.add("hidden");
+    connectSocket({ token: null, guestName: clean });
+  };
+
+  btn.addEventListener("click", submitGuest, { once: true });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submitGuest();
+  });
+}
+
+if (window.roomId) {
   if (window.__firebaseToken) {
-    connectSocket();
+    connectSocket({ token: window.__firebaseToken });
   } else {
-    window.addEventListener("authReady", connectSocket, { once: true });
+    window.addEventListener(
+      "authReady",
+      () => {
+        document.getElementById("guest-join-modal")?.classList.add("hidden");
+        connectSocket({ token: window.__firebaseToken });
+      },
+      { once: true }
+    );
+    window.addEventListener("authSignedOut", promptGuestThenConnect, { once: true });
   }
 } else {
   startLocalAIMatch();

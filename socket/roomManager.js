@@ -2,6 +2,20 @@ const { Chess } = require("chess.js");
 const { v4: uuid } = require("uuid");
 const { ECO } = require("chess-openings");
 const { adminAuth, db, Timestamp, FieldValue, hasServiceAccount } = require("../config/firebase-admin");
+const { resolveSetup } = require("../services/chessSetups");
+
+const ROOM_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function generateRoomCode(existingRooms) {
+  for (let attempt = 0; attempt < 16; attempt++) {
+    let code = "";
+    for (let i = 0; i < 6; i++) {
+      code += ROOM_CODE_CHARS[Math.floor(Math.random() * ROOM_CODE_CHARS.length)];
+    }
+    if (!existingRooms.has(code)) return code;
+  }
+  return uuid().slice(0, 8).toUpperCase();
+}
 
 const ecoBook = new ECO();
 
@@ -81,8 +95,12 @@ class Room {
     this.timeControlSeconds = options.timeControlSeconds ?? 600;
     this.isAI = !!options.isAI;
     this.aiDifficulty = options.aiDifficulty ?? 8;
+    this.allowGuest = !!options.allowGuest;
     this.skipPersistence = !!options.skipPersistence;
-    this.white = null; // { uid, displayName, photoURL, rating, socketId }
+    this.setup = resolveSetup(options.setupKey || "standard");
+    this.startFen = null;
+    this.basePly = 0;
+    this.white = null; // { uid, displayName, photoURL, rating, vip, socketId }
     this.black = null;
     this.spectators = new Set();
     this.state = "waiting"; // 'waiting' | 'playing' | 'ended'
@@ -93,6 +111,8 @@ class Room {
     this.rematchRequests = new Set();
     this.disconnectTimers = new Map();
     this.cleanupTimer = null;
+
+    this._applyInitialSetup();
 
     this.timer = new GameTimer(id, io, this.timeControlSeconds);
     this.timer.onTimeout = (color) => this._handleTimeout(color);
@@ -108,14 +128,39 @@ class Room {
     }
   }
 
-  reserveSlot(user) {
-    if (!this.white) {
-      this.white = { ...user, socketId: null };
-      return "w";
+  _applyInitialSetup() {
+    this.chess = new Chess();
+    this.lastMove = null;
+    this.startFen = null;
+    this.opening = null;
+    if (this.setup?.fen) {
+      this.chess.load(this.setup.fen);
+      this.startFen = this.setup.fen;
+      this.basePly = 0;
+      this.opening = this.setup.label;
+    } else {
+      for (const san of this.setup?.moves || []) {
+        const m = this.chess.move(san);
+        if (m) this.lastMove = { from: m.from, to: m.to };
+      }
+      this.basePly = this.chess.history().length;
+      if (this.setup?.key && this.setup.key !== "standard") {
+        this.opening = this.setup.label;
+      }
     }
-    if (!this.black) {
-      this.black = { ...user, socketId: null };
-      return "b";
+  }
+
+  reserveSlot(user, preferredColor = "w") {
+    const order = preferredColor === "b" ? ["b", "w"] : ["w", "b"];
+    for (const c of order) {
+      if (c === "w" && !this.white) {
+        this.white = { ...user, socketId: null };
+        return "w";
+      }
+      if (c === "b" && !this.black) {
+        this.black = { ...user, socketId: null };
+        return "b";
+      }
     }
     return null;
   }
@@ -205,7 +250,7 @@ class Room {
     });
     this.io.to(this.id).emit("boardState", this.chess.fen());
     this.io.to(this.id).emit("gameMeta", this._meta());
-    this.timer.start("w");
+    this.timer.start(this.chess.turn());
   }
 
   handleMove(socket, move, { asAI = false } = {}) {
@@ -354,10 +399,8 @@ class Room {
     for (const timerId of this.disconnectTimers.values()) clearTimeout(timerId);
     this.disconnectTimers.clear();
 
-    this.chess = new Chess();
+    this._applyInitialSetup();
     this.startedAt = null;
-    this.opening = null;
-    this.lastMove = null;
     this.drawOfferBy = null;
     this.rematchRequests.clear();
 
@@ -432,7 +475,8 @@ class Room {
     this._scheduleCleanup(10 * 60_000);
 
     const isDraw = !winnerColor;
-    const isAborted = this.chess.history().length < 2;
+    const playedPlies = Math.max(0, this.chess.history().length - this.basePly);
+    const isAborted = playedPlies < 2;
     const winnerName =
       winnerColor === "w"
         ? this.white?.displayName || "White"
@@ -475,7 +519,8 @@ class Room {
       console.warn(`[Room ${this.id}] Skipping Firestore game save (no service account JSON).`);
       return null;
     }
-    if (this.chess.history().length < 2) return null;
+    const playedPlies = Math.max(0, this.chess.history().length - this.basePly);
+    if (playedPlies < 2) return null;
 
     const playerUids = [this.white?.uid, this.black?.uid].filter(Boolean);
     if (!playerUids.length) return null;
@@ -601,10 +646,13 @@ class Room {
       black: this._publicPlayer(this.black),
       turn: this.chess.turn(),
       fen: this.chess.fen(),
+      startFen: this.startFen,
+      basePly: this.basePly,
       moves: this.chess.history(),
       lastMove: this.lastMove,
       state: this.state,
       isAI: this.isAI,
+      allowGuest: this.allowGuest,
       aiDifficulty: this.aiDifficulty,
       opening: this.opening,
       timeControlSeconds: this.timeControlSeconds,
@@ -631,23 +679,35 @@ function getRoomForSocket(socketId) {
 function initSocketHandlers(io) {
   io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;
+    const rawGuest = socket.handshake.auth?.guestName;
+    const cleanGuest = typeof rawGuest === "string" ? rawGuest.trim().slice(0, 28) : "";
+    socket.guestName = cleanGuest || "Guest";
+
     if (token) {
       try {
         const decoded = await adminAuth.verifyIdToken(token);
         let rating = 1200;
+        let profileName = null;
         if (hasServiceAccount) {
           try {
             const snap = await db.collection("users").doc(decoded.uid).get();
-            rating = snap.data()?.stats?.rating ?? 1200;
+            if (snap.exists) {
+              const data = snap.data();
+              rating = data?.stats?.rating ?? 1200;
+              if (typeof data?.displayName === "string" && data.displayName.trim()) {
+                profileName = data.displayName.trim();
+              }
+            }
           } catch {
             rating = 1200;
           }
         }
         socket.user = {
           uid: decoded.uid,
-          displayName: decoded.name || decoded.email?.split("@")[0] || "Player",
+          displayName: profileName || decoded.name || decoded.email?.split("@")[0] || "Player",
           photoURL: decoded.picture || null,
           rating,
+          vip: decoded.vip === true,
         };
       } catch {
         socket.user = null;
@@ -659,15 +719,16 @@ function initSocketHandlers(io) {
   });
 
   // Legacy global practice room (/play) for zero-auth quick testing
-  const practiceRoom = new Room("practice-arena", io, { timeControlSeconds: 0 });
+  const practiceRoom = new Room("practice-arena", io, { timeControlSeconds: 0, allowGuest: true });
   rooms.set(practiceRoom.id, practiceRoom);
 
   io.on("connection", (socket) => {
     const userPayload = socket.user || {
       uid: null,
-      displayName: "Guest",
+      displayName: socket.guestName || "Guest",
       photoURL: null,
       rating: 1200,
+      vip: false,
     };
 
     // ── Lobby Matchmaking ───────────────────────────────────────
@@ -725,12 +786,19 @@ function initSocketHandlers(io) {
       if (!socket.user?.uid) {
         return socket.emit("errorMessage", "Please sign in with Google to create a room.");
       }
-      const { timeControl = 600 } = asObj(raw);
+      const { timeControl = 600, setupKey = "standard", hostColor = "random" } = asObj(raw);
       const tc = [60, 300, 600, 1800].includes(Number(timeControl)) ? Number(timeControl) : 600;
-      const room = new Room(uuid(), io, { timeControlSeconds: tc });
+      const resolvedHostColor =
+        hostColor === "w" || hostColor === "b" ? hostColor : Math.random() < 0.5 ? "w" : "b";
+      const code = generateRoomCode(rooms);
+      const room = new Room(code, io, {
+        timeControlSeconds: tc,
+        setupKey: typeof setupKey === "string" ? setupKey : "standard",
+        allowGuest: true,
+      });
       rooms.set(room.id, room);
-      room.reserveSlot(userPayload);
-      room._scheduleCleanup(5 * 60_000);
+      room.reserveSlot(userPayload, resolvedHostColor);
+      room._scheduleCleanup(10 * 60_000);
       socket.emit("roomCreated", { roomId: room.id });
     });
 
@@ -754,13 +822,16 @@ function initSocketHandlers(io) {
     // ── Room Join ───────────────────────────────────────────────
     socket.on("joinRoom", (raw) => {
       const { roomId } = asObj(raw);
-      const targetId = typeof roomId === "string" && roomId ? roomId : practiceRoom.id;
-      if (targetId !== practiceRoom.id && !socket.user?.uid) {
-        return socket.emit("errorMessage", "Authentication required to join match rooms.");
-      }
-      const room = rooms.get(targetId);
+      const targetId = typeof roomId === "string" && roomId.trim() ? roomId.trim() : practiceRoom.id;
+      const room = rooms.get(targetId) || rooms.get(targetId.toUpperCase());
       if (!room) {
+        if (targetId !== practiceRoom.id && !socket.user?.uid) {
+          return socket.emit("errorMessage", "Authentication required to join match rooms.");
+        }
         return socket.emit("errorMessage", "Room not found or expired.");
+      }
+      if (room.id !== practiceRoom.id && !room.allowGuest && !socket.user?.uid) {
+        return socket.emit("errorMessage", "Authentication required to join match rooms.");
       }
       room.joinGameSocket(socket, userPayload);
     });

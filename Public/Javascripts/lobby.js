@@ -65,16 +65,19 @@ window.addEventListener("authReady", async (e) => {
   const userEmailEl = document.getElementById("user-email");
   const userMetaEl = document.getElementById("user-meta");
   const avatarEl = document.getElementById("user-avatar");
+  const vipBadge = document.getElementById("vip-crown-badge");
 
   if (userNameEl) userNameEl.textContent = user.displayName;
   if (userEmailEl) userEmailEl.textContent = user.email || "";
   userMetaEl?.classList.remove("hidden");
+  vipBadge?.classList.toggle("hidden", !user.isVip);
 
   if (user.photoURL && avatarEl) {
     avatarEl.src = user.photoURL;
     avatarEl.classList.remove("hidden");
   }
 
+  initNameAndVipControls(user);
   initMatchmakingSocket();
 
   try {
@@ -158,7 +161,143 @@ function initMatchmakingSocket() {
       resetQuickMatchButton();
     }
     const tc = Number(document.getElementById("time-control-select")?.value || 600);
-    socket.emit("createRoom", { timeControl: tc });
+    const setupKey = document.getElementById("pvp-setup-select")?.value || "standard";
+    const hostColor = document.getElementById("pvp-side-select")?.value || "random";
+    socket.emit("createRoom", { timeControl: tc, setupKey, hostColor });
+  });
+
+  const joinInput = document.getElementById("join-code-input");
+  const handleJoinCode = () => {
+    const code = joinInput?.value?.trim().toUpperCase();
+    if (!code || code.length < 4) {
+      showLobbyAlert("Enter a valid 6-character room code.");
+      return;
+    }
+    window.location.href = `/game/${encodeURIComponent(code)}`;
+  };
+  document.getElementById("btn-join-code")?.addEventListener("click", handleJoinCode);
+  joinInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") handleJoinCode();
+  });
+}
+
+function initNameAndVipControls(user) {
+  const card = document.getElementById("name-setup-card");
+  const nameInput = document.getElementById("display-name-input");
+  const saveBtn = document.getElementById("btn-save-name");
+  const closeBtn = document.getElementById("btn-close-name-card");
+  const editBtn = document.getElementById("btn-edit-name");
+  const nameStatus = document.getElementById("name-save-status");
+  const vipBox = document.getElementById("vip-phrase-box");
+  const vipInput = document.getElementById("vip-phrase-input");
+  const vipBtn = document.getElementById("btn-verify-vip");
+  const vipStatus = document.getElementById("vip-phrase-status");
+  const vipBadge = document.getElementById("vip-crown-badge");
+  const userNameEl = document.getElementById("user-name");
+
+  if (!card || !nameInput) return;
+
+  const isAmalName = (val) => /\bamal\b/i.test(String(val || "").trim());
+  const syncVipBoxVisibility = () => {
+    const shouldShow = !window.__isVip && (isAmalName(nameInput.value) || isAmalName(user.displayName));
+    vipBox?.classList.toggle("hidden", !shouldShow);
+  };
+
+  nameInput.value = user.displayName || "";
+  const alreadyConfirmed = localStorage.getItem(`chess_name_confirmed_${user.uid}`) === "1";
+  if (!alreadyConfirmed || user.isNewProfile || (!window.__isVip && isAmalName(user.displayName))) {
+    card.classList.remove("hidden");
+  }
+  syncVipBoxVisibility();
+
+  editBtn?.addEventListener("click", () => {
+    card.classList.toggle("hidden");
+    nameInput.value = window.__currentUser?.displayName || user.displayName || "";
+    syncVipBoxVisibility();
+    if (!card.classList.contains("hidden")) nameInput.focus();
+  });
+
+  closeBtn?.addEventListener("click", () => {
+    localStorage.setItem(`chess_name_confirmed_${user.uid}`, "1");
+    card.classList.add("hidden");
+  });
+
+  nameInput.addEventListener("input", syncVipBoxVisibility);
+
+  const saveName = async () => {
+    const nextName = nameInput.value.trim();
+    if (!nextName) return;
+    saveBtn.disabled = true;
+    try {
+      const saved = await window.updateDisplayName(nextName);
+      if (userNameEl) userNameEl.textContent = saved;
+      if (nameStatus) {
+        nameStatus.textContent = `Saved as "${saved}".`;
+        nameStatus.className = "text-[11px] font-medium text-[#81b64c]";
+        nameStatus.classList.remove("hidden");
+      }
+      syncVipBoxVisibility();
+      if (socket) {
+        socket.disconnect();
+        socket = null;
+        initMatchmakingSocket();
+      }
+      if (vipBox?.classList.contains("hidden")) {
+        setTimeout(() => card.classList.add("hidden"), 900);
+      } else {
+        vipInput?.focus();
+      }
+    } catch (err) {
+      if (nameStatus) {
+        nameStatus.textContent = err.message || "Could not save name.";
+        nameStatus.className = "text-[11px] font-medium text-[#fca5a5]";
+        nameStatus.classList.remove("hidden");
+      }
+    } finally {
+      saveBtn.disabled = false;
+    }
+  };
+
+  saveBtn?.addEventListener("click", saveName);
+  nameInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") saveName();
+  });
+
+  const submitVipPhrase = async () => {
+    const phrase = vipInput?.value || "";
+    if (!phrase.trim()) return;
+    vipBtn.disabled = true;
+    try {
+      await window.verifyVipPhrase(phrase);
+      vipBadge?.classList.remove("hidden");
+      if (vipStatus) {
+        vipStatus.textContent = "VIP recognized — celebrations unlocked for every win, my Amal.";
+        vipStatus.className = "text-[11px] font-semibold text-[#d4a345]";
+        vipStatus.classList.remove("hidden");
+      }
+      if (socket) {
+        socket.disconnect();
+        socket = null;
+        initMatchmakingSocket();
+      }
+      setTimeout(() => {
+        vipBox?.classList.add("hidden");
+        card.classList.add("hidden");
+      }, 1500);
+    } catch (err) {
+      if (vipStatus) {
+        vipStatus.textContent = err.message || "Not quite — try again.";
+        vipStatus.className = "text-[11px] font-medium text-[#fca5a5]";
+        vipStatus.classList.remove("hidden");
+      }
+    } finally {
+      vipBtn.disabled = false;
+    }
+  };
+
+  vipBtn?.addEventListener("click", submitVipPhrase);
+  vipInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submitVipPhrase();
   });
 }
 

@@ -374,6 +374,11 @@
       crossorigin="anonymous"
     ></script>
 
+    <script>
+      window.firebaseConfig = <%- JSON.stringify(firebaseConfig) %>;
+      window.CHESS_SETUPS = <%- JSON.stringify(chessSetups || {}) %>;
+    </script>
+    <script type="module" src="/Javascripts/firebase-client.js"></script>
     <script type="module" src="/Javascripts/chessGame.js"></script>
   </body>
 </html>

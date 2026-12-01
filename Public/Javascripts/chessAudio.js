@@ -109,6 +109,7 @@ export function triggerHaptic(kind = "move") {
     if (kind === "capture") navigator.vibrate([12, 18, 10]);
     else if (kind === "check") navigator.vibrate([18, 30, 18]);
     else if (kind === "end") navigator.vibrate([22, 40, 28]);
+    else if (kind === "vipWin") navigator.vibrate([25, 45, 25, 45, 40]);
     else if (kind === "error") navigator.vibrate([10, 20, 10]);
     else navigator.vibrate(7);
   } catch {
@@ -197,6 +198,26 @@ export function playChessSound(name, { enabled = true, haptic = true } = {}) {
       triggerTone(ctx, now + 0.11, 659.25, { gain: 0.14, decay: 0.26, type: "triangle" });
       triggerTone(ctx, now + 0.22, 783.99, { gain: 0.16, decay: 0.42, type: "triangle" });
       break;
+
+    case "vipWin": {
+      // Triumphant warm major9 arpeggio + celebratory sparkle chimes
+      const notes = [523.25, 659.25, 783.99, 987.77, 1174.66];
+      notes.forEach((freq, i) => {
+        triggerTone(ctx, now + i * 0.085, freq, {
+          gain: 0.14,
+          decay: i === notes.length - 1 ? 0.65 : 0.28,
+          type: "triangle",
+        });
+      });
+      [1567.98, 1975.53, 2093.0].forEach((freq, i) => {
+        triggerTone(ctx, now + 0.48 + i * 0.14, freq, {
+          gain: 0.085,
+          decay: 0.45,
+          type: "sine",
+        });
+      });
+      break;
+    }
 
     default:
       triggerWoodTap(ctx, now);

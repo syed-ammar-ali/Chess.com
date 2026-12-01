@@ -368,4 +368,54 @@ describe("Security & edge-case guards", () => {
     alice2.emitHandler("disconnect");
     guest.emitHandler("disconnect");
   });
+
+  it("creates 6-char friend rooms with setup presets, hostColor, and allows guest joins", () => {
+    let connHandler = null;
+    const mockIo = {
+      use() {},
+      on(evt, fn) {
+        if (evt === "connection") connHandler = fn;
+      },
+      to() {
+        return { emit() {} };
+      },
+      sockets: { sockets: new Map() },
+    };
+    initSocketHandlers(mockIo);
+
+    const makeSocket = (id, user = null, guestName = null) => {
+      const handlers = {};
+      const sock = createMockSocket(id);
+      sock.user = user;
+      sock.guestName = guestName;
+      sock.on = (e, fn) => { handlers[e] = fn; };
+      sock.emitHandler = (e, arg) => handlers[e]?.(arg);
+      connHandler(sock);
+      return sock;
+    };
+
+    const host = makeSocket("h1", { uid: "host-uid", displayName: "Amal", rating: 1300 });
+    host.emitHandler("createRoom", { timeControl: 300, setupKey: "najdorf", hostColor: "b" });
+    const created = host.emitted.find((e) => e.event === "roomCreated");
+    assert.ok(created && /^[A-Z0-9]{6}$/.test(created.payload.roomId));
+
+    const code = created.payload.roomId;
+    const createdRoom = rooms.get(code);
+    assert.equal(createdRoom.allowGuest, true);
+    assert.equal(createdRoom.basePly, 10);
+    assert.equal(createdRoom.opening, "Sicilian Defense: Najdorf");
+    assert.equal(createdRoom.black?.uid, "host-uid");
+
+    // Friend joins as casual guest using lowercase code
+    const friend = makeSocket("f1", null, "Sarah");
+    friend.emitHandler("joinRoom", { roomId: code.toLowerCase() });
+    assert.ok(friend.emitted.some((e) => e.event === "playerRole" && e.payload === "w"));
+
+    host.emitHandler("joinRoom", { roomId: code });
+    assert.ok(host.emitted.some((e) => e.event === "playerRole" && e.payload === "b"));
+    assert.equal(createdRoom.state, "playing");
+
+    createdRoom.dispose();
+    rooms.delete(code);
+  });
 });

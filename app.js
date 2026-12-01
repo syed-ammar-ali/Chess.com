@@ -1,13 +1,15 @@
 require("dotenv").config();
 
 const express = require("express");
+const crypto = require("crypto");
 const socket = require("socket.io");
 const http = require("http");
 const path = require("path");
-const { db, hasServiceAccount } = require("./config/firebase-admin");
+const { adminAuth, db, hasServiceAccount } = require("./config/firebase-admin");
 const requireAuth = require("./middleware/requireAuth");
 const { initSocketHandlers } = require("./socket/roomManager");
 const { askGeminiMagnusCoach } = require("./services/magnusCoach");
+const { CHESS_SETUPS } = require("./services/chessSetups");
 
 const app = express();
 app.disable("x-powered-by");
@@ -52,6 +54,7 @@ function createRateLimiter({ windowMs = 60_000, maxRequests = 30 } = {}) {
 }
 
 const coachLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 30 });
+const vipLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 10 });
 
 const firebaseConfig = {
   apiKey: process.env.FIREBASE_API_KEY,
@@ -72,17 +75,18 @@ app.get("/", (req, res) => {
 });
 
 app.get("/lobby", (req, res) => {
-  res.render("lobby", { firebaseConfig, hasServiceAccount });
+  res.render("lobby", { firebaseConfig, hasServiceAccount, chessSetups: CHESS_SETUPS });
 });
 
 app.get("/play", (req, res) => {
-  res.render("index", { firebaseConfig });
+  res.render("index", { firebaseConfig, chessSetups: CHESS_SETUPS });
 });
 
 app.get("/game/:roomId", (req, res) => {
   res.render("game", {
     firebaseConfig,
     roomId: req.params.roomId,
+    chessSetups: CHESS_SETUPS,
   });
 });
 
@@ -99,8 +103,36 @@ app.get("/api/me", requireAuth, (req, res) => {
     uid: req.user.uid,
     email: req.user.email,
     name: req.user.name || null,
+    vip: req.user.vip === true,
     hasServiceAccount,
   });
+});
+
+app.post("/api/vip/verify", requireAuth, vipLimiter, async (req, res) => {
+  if (!hasServiceAccount) {
+    return res.status(503).json({ ok: false, error: "Server auth claims unavailable." });
+  }
+  const configured = (process.env.VIP_PASSPHRASE || "").trim().toLowerCase();
+  if (!configured) {
+    return res.status(503).json({ ok: false, error: "VIP phrase not configured on server." });
+  }
+  const candidate = typeof req.body?.phrase === "string" ? req.body.phrase.trim().toLowerCase() : "";
+  if (!candidate || candidate.length > 120) {
+    return res.status(400).json({ ok: false, error: "Enter a valid phrase." });
+  }
+
+  const hashA = crypto.createHash("sha256").update(candidate).digest();
+  const hashB = crypto.createHash("sha256").update(configured).digest();
+  if (!crypto.timingSafeEqual(hashA, hashB)) {
+    return res.status(403).json({ ok: false, error: "That phrase didn't match." });
+  }
+
+  try {
+    await adminAuth.setCustomUserClaims(req.user.uid, { vip: true });
+    return res.json({ ok: true, vip: true });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: "Could not register VIP claim." });
+  }
 });
 
 app.get("/api/game/:gameId", requireAuth, async (req, res) => {

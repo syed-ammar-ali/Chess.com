@@ -66,12 +66,23 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-2.5 shrink-0" id="user-header">
+        <div class="flex items-center gap-2 shrink-0" id="user-header">
           <img id="user-avatar" src="" alt="Avatar" class="w-8 h-8 rounded-md border border-[#2a2e33] hidden object-cover" />
           <div class="text-right hidden sm:block" id="user-meta">
-            <div id="user-name" class="font-semibold text-xs text-[#edeae4]"></div>
+            <div class="flex items-center justify-end gap-1.5">
+              <span id="vip-crown-badge" class="hidden text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#2b2314] border border-[#d4a345]/60 text-[#d4a345]">VIP</span>
+              <div id="user-name" class="font-semibold text-xs text-[#edeae4]"></div>
+            </div>
             <div id="user-email" class="text-[11px] text-[#8c929c]"></div>
           </div>
+          <button
+            id="btn-edit-name"
+            type="button"
+            class="min-h-[36px] px-2.5 py-1.5 rounded-md bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] text-xs font-semibold text-[#edeae4] transition cursor-pointer"
+            title="Change board name"
+          >
+            Name
+          </button>
           <button
             onclick="signOutUser()"
             class="min-h-[36px] px-3 py-1.5 rounded-md bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] text-xs font-semibold text-[#edeae4] transition cursor-pointer"
@@ -86,6 +97,38 @@
 
       <!-- Inline Lobby Error / Notice Banner -->
       <div id="lobby-alert" class="hidden bg-[#311719] border border-[#d94f4f]/60 text-[#fca5a5] text-xs font-medium px-3.5 py-2.5 rounded-md"></div>
+
+      <!-- Custom Name & VIP Verification Card (bound to Google account) -->
+      <section id="name-setup-card" class="hidden bg-[#181a1d] border border-[#d4a345]/45 rounded-md p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="font-bold text-xs uppercase tracking-wider text-[#d4a345]">Your Board Name</h2>
+            <p class="text-[11px] text-[#8c929c]">Saved to your account for live matches and history.</p>
+          </div>
+          <button type="button" id="btn-close-name-card" class="text-xs text-[#8c929c] hover:text-[#edeae4] px-2 py-1 cursor-pointer">Close</button>
+        </div>
+        <div class="flex gap-2">
+          <input id="display-name-input" type="text" maxlength="40" placeholder="Enter your name..."
+            class="flex-1 min-h-[40px] bg-[#202327] border border-[#2a2e33] rounded-md px-3 text-xs text-[#edeae4] outline-none focus:border-[#d4a345]" />
+          <button type="button" id="btn-save-name" class="min-h-[40px] px-4 rounded-md bg-[#6b993f] hover:bg-[#77a947] text-white text-xs font-bold cursor-pointer transition">
+            Save
+          </button>
+        </div>
+        <p id="name-save-status" class="hidden text-[11px] font-medium"></p>
+
+        <!-- Revealed quietly only if player chooses "Amal" and isn't VIP yet -->
+        <div id="vip-phrase-box" class="hidden pt-2 border-t border-[#2a2e33] space-y-2">
+          <p class="text-[11px] text-[#f7e6bf] font-medium">One quick check — enter your secret phrase to unlock VIP celebrations:</p>
+          <div class="flex gap-2">
+            <input id="vip-phrase-input" type="password" maxlength="120" placeholder="Enter secret phrase..."
+              class="flex-1 min-h-[38px] bg-[#202327] border border-[#d4a345]/40 rounded-md px-3 text-xs text-[#edeae4] outline-none focus:border-[#d4a345]" />
+            <button type="button" id="btn-verify-vip" class="min-h-[38px] px-4 rounded-md bg-[#d4a345] hover:bg-[#dfa942] text-[#111214] text-xs font-bold cursor-pointer transition">
+              Unlock
+            </button>
+          </div>
+          <p id="vip-phrase-status" class="hidden text-[11px] font-medium"></p>
+        </div>
+      </section>
 
       <!-- Flat Hairline Stats Strip -->
       <section class="grid grid-cols-4 bg-[#181a1d] border border-[#2a2e33] rounded-md divide-x divide-[#2a2e33]">
@@ -183,9 +226,38 @@
               </span>
               <div>
                 <h2 class="font-bold text-sm text-[#edeae4]">Private Table</h2>
-                <p class="text-[11px] text-[#8c929c]">Share a match link or open solo practice</p>
+                <p class="text-[11px] text-[#8c929c]">Invite with a link or code (friends can join as Guest)</p>
               </div>
             </div>
+
+            <div class="grid grid-cols-3 gap-2">
+              <div class="col-span-2">
+                <label for="pvp-setup-select" class="text-[10px] font-bold uppercase tracking-wider text-[#8c929c] block mb-1">Position</label>
+                <select id="pvp-setup-select" class="w-full min-h-[36px] bg-[#202327] border border-[#2a2e33] rounded px-2 py-1 text-xs text-[#edeae4] outline-none focus:border-[#6b993f]">
+                  <option value="standard" selected>Standard Start</option>
+                  <option value="surprise">Surprise Opening / Drill</option>
+                  <optgroup label="Openings">
+                    <% Object.entries(chessSetups || {}).filter(([, v]) => v.group === "opening").forEach(([k, v]) => { %>
+                      <option value="<%= k %>"><%= v.label %></option>
+                    <% }) %>
+                  </optgroup>
+                  <optgroup label="Endgame Drills">
+                    <% Object.entries(chessSetups || {}).filter(([, v]) => v.group === "endgame").forEach(([k, v]) => { %>
+                      <option value="<%= k %>"><%= v.label %></option>
+                    <% }) %>
+                  </optgroup>
+                </select>
+              </div>
+              <div>
+                <label for="pvp-side-select" class="text-[10px] font-bold uppercase tracking-wider text-[#8c929c] block mb-1">Your Side</label>
+                <select id="pvp-side-select" class="w-full min-h-[36px] bg-[#202327] border border-[#2a2e33] rounded px-2 py-1 text-xs text-[#edeae4] outline-none focus:border-[#6b993f]">
+                  <option value="random" selected>Random</option>
+                  <option value="w">White</option>
+                  <option value="b">Black</option>
+                </select>
+              </div>
+            </div>
+
             <div class="grid grid-cols-2 gap-2">
               <button id="btn-friend" class="min-h-[44px] rounded-md bg-[#edeae4] hover:bg-white text-[#111214] font-bold text-xs sm:text-sm transition cursor-pointer">
                 Invite Friend
@@ -193,6 +265,14 @@
               <a href="/play" class="min-h-[44px] rounded-md bg-[#202327] hover:bg-[#2a2e33] text-[#edeae4] font-semibold text-xs sm:text-sm border border-[#2a2e33] transition flex items-center justify-center">
                 Practice Board
               </a>
+            </div>
+
+            <div class="flex gap-1.5 pt-1">
+              <input id="join-code-input" type="text" maxlength="12" placeholder="Enter 6-char room code..."
+                class="flex-1 min-h-[38px] bg-[#202327] border border-[#2a2e33] rounded px-2.5 text-xs text-[#edeae4] uppercase mono-num outline-none focus:border-[#6b993f]" />
+              <button type="button" id="btn-join-code" class="min-h-[38px] px-3.5 rounded bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] text-xs font-bold text-[#edeae4] cursor-pointer transition">
+                Join
+              </button>
             </div>
           </div>
 
