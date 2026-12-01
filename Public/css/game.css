@@ -52,6 +52,24 @@ body.theme-midnight {
   --board-frame:   #191b26;
 }
 
+/* Theme: Rosewood */
+body.theme-rosewood {
+  --sq-light:      #f2e2d4;
+  --sq-dark:       #8f4a49;
+  --sq-light-move: #e8c78a;
+  --sq-dark-move:  #b56b4d;
+  --board-frame:   #2d1a1b;
+}
+
+/* Theme: Emerald */
+body.theme-emerald {
+  --sq-light:      #e9ede7;
+  --sq-dark:       #3d6b57;
+  --sq-light-move: #c9dea9;
+  --sq-dark-move:  #59916d;
+  --board-frame:   #182721;
+}
+
 @media (max-width: 1023px) {
   :root {
     --board-size: min(

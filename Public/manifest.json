@@ -1,6 +1,6 @@
 {
-  "name": "Chess Master",
-  "short_name": "Chess Master",
+  "name": "To You, My Amal",
+  "short_name": "My Amal",
   "description": "Fast, animated realtime multiplayer chess with Stockfish AI, clocks, and match history.",
   "start_url": "/",
   "display": "standalone",

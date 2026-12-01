@@ -131,6 +131,7 @@ app.post("/api/coach", coachLimiter, async (req, res) => {
       legalSample: Array.isArray(body.legalSample) ? body.legalSample.slice(0, 8).map(String) : [],
       question: typeof body.question === "string" ? body.question.trim() : null,
       language: typeof body.language === "string" ? body.language : "en",
+      studentColor: body.studentColor === "Black" ? "Black" : "White",
     });
     return res.json(result);
   } catch (err) {

@@ -55,6 +55,11 @@ const btnCoachHint = document.getElementById("btn-coach-hint");
 const btnCoachRetry = document.getElementById("btn-coach-retry");
 const coachAskInput = document.getElementById("coach-ask-input");
 const btnCoachAsk = document.getElementById("btn-coach-ask");
+const practiceVarietyCard = document.getElementById("practice-variety-card");
+const practiceSetupSelect = document.getElementById("practice-setup-select");
+const practiceSideSelect = document.getElementById("practice-side-select");
+const practiceSkillSelect = document.getElementById("practice-skill-select");
+const btnSurpriseSetup = document.getElementById("btn-surprise-setup");
 const chatCard = document.getElementById("chat-card");
 const btnSoundToggle = document.getElementById("btn-sound-toggle");
 const soundIcon = document.getElementById("sound-icon");
@@ -105,6 +110,26 @@ let lastRoomHumanTurn = null; // { fenBefore, san }
 let lastCoachPayload = null;
 let gameEpoch = 0;
 let coachSeq = 0;
+let practiceBasePly = 0;
+let practiceStartFen = null;
+let lastAppliedSkill = null;
+
+const PRACTICE_SETUPS = {
+  standard: { label: "Standard Starting Position", moves: [] },
+  najdorf: { label: "Sicilian Defense: Najdorf", moves: ["e4", "c5", "Nf3", "d6", "d4", "cxd4", "Nxd4", "Nf6", "Nc3", "a6"] },
+  ruy: { label: "Ruy Lopez: Morphy Defense", moves: ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6", "O-O", "Be7"] },
+  giuoco: { label: "Italian Game: Giuoco Piano", moves: ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "c3", "Nf6"] },
+  qgd: { label: "Queen's Gambit Declined", moves: ["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7"] },
+  kid: { label: "King's Indian Defense", moves: ["d4", "Nf6", "c4", "g6", "Nc3", "Bg7", "e4", "d6"] },
+  carokann: { label: "Caro-Kann: Classical", moves: ["e4", "c6", "d4", "d5", "Nc3", "dxe4", "Nxe4", "Bf5"] },
+  french: { label: "French Defense: Winawer", moves: ["e4", "e6", "d4", "d5", "Nc3", "Bb4"] },
+  london: { label: "London System", moves: ["d4", "d5", "Bf4", "Nf6", "e3", "c5", "c3"] },
+  gambit: { label: "King's Gambit Accepted", moves: ["e4", "e5", "f4", "exf4", "Nf3", "g5"] },
+  lucena: { label: "Endgame: Lucena Bridge", fen: "4K3/4P1k1/8/8/8/8/3r4/5R2 w - - 0 1" },
+  philidor: { label: "Endgame: Philidor Defense", fen: "4k3/8/8/4P3/4K3/8/r7/5R2 b - - 0 1" },
+  oppBishops: { label: "Endgame: Opposite-Color Bishops", fen: "8/5pk1/6p1/3B4/3P1P2/6P1/4b1K1/8 w - - 0 1" },
+  queenVsRook: { label: "Endgame: Queen vs Rook", fen: "4k3/8/3Q4/4K3/8/8/r7/8 w - - 0 1" },
+};
 
 const COACH_LANG_ORDER = ["en", "id", "id-en"];
 const COACH_UI_COPY = {
@@ -148,7 +173,7 @@ function getCoachCopy() {
 }
 
 const VALID_PIECE_SETS = ["cburnett", "merida", "alpha", "maestro"];
-const VALID_THEMES = ["classic", "walnut", "ice", "midnight"];
+const VALID_THEMES = ["classic", "walnut", "rosewood", "emerald", "ice", "midnight"];
 const ANIM_SPEEDS = { turbo: 95, snappy: 185, smooth: 280 };
 
 let currentAnimSpeed = ANIM_SPEEDS[localStorage.getItem("animSpeed")]
@@ -174,7 +199,7 @@ const applyBoardTheme = (theme) => {
   if (!VALID_THEMES.includes(theme)) return;
   currentTheme = theme;
   localStorage.setItem("boardTheme", theme);
-  document.body.classList.remove("theme-walnut", "theme-ice", "theme-midnight");
+  document.body.classList.remove("theme-walnut", "theme-rosewood", "theme-emerald", "theme-ice", "theme-midnight");
   if (theme !== "classic") {
     document.body.classList.add(`theme-${theme}`);
   }
@@ -248,8 +273,17 @@ function showToast(message, type = "info") {
 
 // Stockfish Web Worker (Queue-based for MultiPV + Magnus Coach + Room AI)
 function initStockfish(difficulty = 10) {
-  if (stockfishWorker || typeof Worker === "undefined") return sfReadyPromise;
+  const clampedSkill = Math.min(20, Math.max(0, Number(difficulty) || 10));
+  if (stockfishWorker) {
+    if (lastAppliedSkill !== clampedSkill) {
+      lastAppliedSkill = clampedSkill;
+      stockfishWorker.postMessage(`setoption name Skill Level value ${clampedSkill}`);
+    }
+    return sfReadyPromise;
+  }
+  if (typeof Worker === "undefined") return sfReadyPromise;
 
+  lastAppliedSkill = clampedSkill;
   stockfishWorker = new Worker("/Javascripts/vendor/stockfish.js");
   sfReadyPromise = new Promise((resolve) => {
     const onInitMsg = (e) => {
@@ -264,7 +298,7 @@ function initStockfish(difficulty = 10) {
   });
 
   stockfishWorker.postMessage("uci");
-  stockfishWorker.postMessage(`setoption name Skill Level value ${Math.min(20, Math.max(0, difficulty))}`);
+  stockfishWorker.postMessage(`setoption name Skill Level value ${clampedSkill}`);
   stockfishWorker.postMessage("setoption name Contempt value 24");
   stockfishWorker.postMessage("isready");
   return sfReadyPromise;
@@ -330,7 +364,8 @@ function runStockfishSearch(fen, { depth = 10, multipv = 1 } = {}) {
 }
 
 function schedulePreHumanEval() {
-  if ((!localAIMode && !latestMeta?.isAI) || chess.turn() !== "w" || chess.isGameOver()) return;
+  const myTurn = localAIMode ? playerRole || "w" : "w";
+  if ((!localAIMode && !latestMeta?.isAI) || chess.turn() !== myTurn || chess.isGameOver()) return;
   const fen = chess.fen();
   preHumanEvalPromise = runStockfishSearch(fen, { depth: 10, multipv: 1 }).then((res) => {
     const top = res.candidates[0];
@@ -412,7 +447,11 @@ async function fetchCoachComment(payload, epoch = gameEpoch) {
     const res = await fetch("/api/coach", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...payload, language: coachLanguage }),
+      body: JSON.stringify({
+        ...payload,
+        language: coachLanguage,
+        studentColor: playerRole === "b" ? "Black" : "White",
+      }),
     });
     const data = await res.json();
     if (seq !== coachSeq || epoch !== gameEpoch) return;
@@ -444,9 +483,34 @@ function setCoachLanguage(lang) {
   }
 }
 
+async function triggerLocalAIFirstMove(epoch = gameEpoch) {
+  const aiColor = playerRole === "b" ? "w" : "b";
+  if (!localAIMode || aiThinking || chess.turn() !== aiColor || chess.isGameOver()) return;
+  aiThinking = true;
+  try {
+    const fen = chess.fen();
+    const depth = Math.min(18, Math.max(4, latestMeta?.aiDifficulty || 14));
+    const search = await runStockfishSearch(fen, { depth, multipv: 3 });
+    if (epoch !== gameEpoch || !localAIMode || chess.turn() !== aiColor || chess.isGameOver()) return;
+
+    const bookMove = pickMagnusBookMove(fen);
+    const chosen = bookMove || selectMagnusMove(fen, search.candidates);
+    if (chosen) {
+      await new Promise((r) => setTimeout(r, 220));
+      if (epoch !== gameEpoch || !localAIMode || chess.turn() !== aiColor || chess.isGameOver()) return;
+      applyMoveLocally(chosen, { emitGameOver: true });
+      tryExecutePremove();
+      schedulePreHumanEval();
+    }
+  } finally {
+    if (epoch === gameEpoch) aiThinking = false;
+  }
+}
+
 async function handleMagnusAITurn(fenBeforeHuman, humanMoveResult) {
   if (!localAIMode || aiThinking) return;
   const epoch = gameEpoch;
+  const aiColor = playerRole === "b" ? "w" : "b";
   aiThinking = true;
 
   try {
@@ -478,8 +542,9 @@ async function handleMagnusAITurn(fenBeforeHuman, humanMoveResult) {
     }
 
     // 2. Analyze human's move + get top 3 candidates for Master Ammar in one search
-    const postSearch = await runStockfishSearch(fenAfterHuman, { depth: 12, multipv: 3 });
-    if (epoch !== gameEpoch || !localAIMode || chess.turn() !== "b" || chess.isGameOver()) return;
+    const depth = Math.min(18, Math.max(4, latestMeta?.aiDifficulty || 14));
+    const postSearch = await runStockfishSearch(fenAfterHuman, { depth, multipv: 3 });
+    if (epoch !== gameEpoch || !localAIMode || chess.turn() !== aiColor || chess.isGameOver()) return;
 
     const postTop = postSearch.candidates[0];
     const humanUci = humanMoveResult
@@ -504,9 +569,9 @@ async function handleMagnusAITurn(fenBeforeHuman, humanMoveResult) {
       magnusMove: magnusMove?.san || null,
     };
 
-    if (magnusMove && localAIMode && chess.turn() === "b" && !chess.isGameOver()) {
+    if (magnusMove && localAIMode && chess.turn() === aiColor && !chess.isGameOver()) {
       await new Promise((r) => setTimeout(r, 220));
-      if (epoch !== gameEpoch || !localAIMode || chess.turn() !== "b" || chess.isGameOver()) return;
+      if (epoch !== gameEpoch || !localAIMode || chess.turn() !== aiColor || chess.isGameOver()) return;
       applyMoveLocally(magnusMove, { emitGameOver: true });
       tryExecutePremove();
     }
@@ -1432,7 +1497,7 @@ function applyMoveLocally(move, { emitGameOver = false } = {}) {
     premoveSourceSquare = null;
     playSound("end");
     if (chess.isCheckmate()) {
-      const winner = chess.turn() === "w" ? "Master Ammar" : "You";
+      const winner = chess.turn() === (playerRole || "w") ? "Master Ammar" : "You";
       showGameOverOverlay({
         title: `${winner} ${winner === "You" ? "Win!" : "Wins!"}`,
         subtitle: `Checkmate! ${winner} won the match.`,
@@ -1581,24 +1646,54 @@ const recordMoveHistory = (moveObj) => {
 
   emptyHistory.style.display = "none";
 
-  const moveNum = Math.ceil(history.length / 2);
-  const isWhiteMove = history.length % 2 !== 0;
+  const isWhiteMove = moveObj?.color ? moveObj.color === "w" : history.length % 2 !== 0;
+  const lastRow = moveHistoryBody.lastElementChild;
 
   if (isWhiteMove) {
+    const moveNum = moveHistoryBody.children.length + 1;
     const tr = document.createElement("tr");
-    tr.id = `move-row-${moveNum}`;
     tr.className = "hover:bg-[#202327] text-[#edeae4]";
-    tr.innerHTML = `
-      <td class="font-bold text-[#8c929c] py-1 sm:py-1.5">${moveNum}.</td>
-      <td class="font-semibold text-[#edeae4] py-1 sm:py-1.5">${lastMoveSan}</td>
-      <td class="text-[#8c929c] py-1 sm:py-1.5" id="move-black-${moveNum}">...</td>
-    `;
+
+    const tdNum = document.createElement("td");
+    tdNum.className = "font-bold text-[#8c929c] py-1 sm:py-1.5";
+    tdNum.textContent = `${moveNum}.`;
+
+    const tdWhite = document.createElement("td");
+    tdWhite.className = "font-semibold text-[#edeae4] py-1 sm:py-1.5";
+    tdWhite.textContent = lastMoveSan;
+
+    const tdBlack = document.createElement("td");
+    tdBlack.className = "text-[#8c929c] py-1 sm:py-1.5";
+    tdBlack.dataset.emptyBlack = "1";
+    tdBlack.textContent = "...";
+
+    tr.append(tdNum, tdWhite, tdBlack);
     moveHistoryBody.appendChild(tr);
   } else {
-    const blackCell = document.getElementById(`move-black-${moveNum}`);
-    if (blackCell) {
-      blackCell.textContent = lastMoveSan;
-      blackCell.className = "font-semibold text-[#edeae4] py-1 sm:py-1.5";
+    const openBlackCell = lastRow?.querySelector("[data-empty-black='1']");
+    if (openBlackCell) {
+      delete openBlackCell.dataset.emptyBlack;
+      openBlackCell.textContent = lastMoveSan;
+      openBlackCell.className = "font-semibold text-[#edeae4] py-1 sm:py-1.5";
+    } else {
+      const moveNum = moveHistoryBody.children.length + 1;
+      const tr = document.createElement("tr");
+      tr.className = "hover:bg-[#202327] text-[#edeae4]";
+
+      const tdNum = document.createElement("td");
+      tdNum.className = "font-bold text-[#8c929c] py-1 sm:py-1.5";
+      tdNum.textContent = `${moveNum}.`;
+
+      const tdWhite = document.createElement("td");
+      tdWhite.className = "text-[#8c929c] py-1 sm:py-1.5";
+      tdWhite.textContent = "...";
+
+      const tdBlack = document.createElement("td");
+      tdBlack.className = "font-semibold text-[#edeae4] py-1 sm:py-1.5";
+      tdBlack.textContent = lastMoveSan;
+
+      tr.append(tdNum, tdWhite, tdBlack);
+      moveHistoryBody.appendChild(tr);
     }
   }
 
@@ -1916,8 +2011,15 @@ function startLocalAIMatch() {
   gameEpoch += 1;
   coachSeq += 1;
   localAIMode = true;
-  playerRole = "w";
-  isFlipped = false;
+
+  const sideChoice = practiceSideSelect?.value || "w";
+  const resolvedSide = sideChoice === "random" ? (Math.random() < 0.5 ? "w" : "b") : sideChoice;
+  const skillVal = Number(practiceSkillSelect?.value) || 20;
+  const setupKey = practiceSetupSelect?.value || "standard";
+  const setup = PRACTICE_SETUPS[setupKey] || PRACTICE_SETUPS.standard;
+
+  playerRole = resolvedSide === "b" ? "b" : "w";
+  isFlipped = playerRole === "b";
   lastMove = null;
   aiThinking = false;
   preHumanEval = null;
@@ -1932,14 +2034,32 @@ function startLocalAIMatch() {
   clearSelection();
   resetMoveHistory();
   chess.reset();
+
+  if (setup.fen) {
+    chess.load(setup.fen);
+    practiceStartFen = setup.fen;
+    practiceBasePly = 0;
+  } else {
+    practiceStartFen = null;
+    for (const san of setup.moves || []) {
+      const m = chess.move(san);
+      if (m) {
+        recordMoveHistory(m);
+        lastMove = { from: m.from, to: m.to };
+      }
+    }
+    practiceBasePly = chess.history().length;
+  }
+
   latestMeta = {
     isAI: true,
-    aiDifficulty: 20,
+    aiDifficulty: skillVal,
     state: "playing",
     whiteConnected: true,
     blackConnected: true,
-    white: { displayName: "You" },
-    black: { displayName: "Master Ammar" },
+    white: { displayName: playerRole === "w" ? "You" : "Master Ammar" },
+    black: { displayName: playerRole === "b" ? "You" : "Master Ammar" },
+    opening: setupKey !== "standard" ? setup.label : null,
     timeControlSeconds: 0,
   };
   if (practiceAILabel) practiceAILabel.textContent = "On";
@@ -1948,6 +2068,7 @@ function startLocalAIMatch() {
   const mobileAmmarLabel = document.getElementById("mobile-ammar-label");
   if (mobileAmmarLabel) mobileAmmarLabel.textContent = "Ammar ON";
   magnusCoachCard?.classList.remove("hidden");
+  practiceVarietyCard?.classList.remove("hidden");
   document.getElementById("mobile-coach-strip")?.classList.remove("hidden");
   quickTipsCard?.classList.add("hidden");
   coachMoveBadge?.classList.add("hidden");
@@ -1957,11 +2078,22 @@ function startLocalAIMatch() {
   if (mobileAcc) mobileAcc.textContent = "--";
   syncCoachLanguageUI();
   setCoachText(getCoachCopy().welcome);
-  initStockfish(20);
-  schedulePreHumanEval();
+  initStockfish(skillVal);
   renderBoard();
   updateGameUI();
-  showToast("Master Ammar active. Your move.", "success");
+
+  if (chess.turn() !== playerRole && !chess.isGameOver()) {
+    triggerLocalAIFirstMove(gameEpoch);
+    showToast(`${setup.label} · Master Ammar to move`, "info");
+  } else {
+    schedulePreHumanEval();
+    showToast(
+      setupKey === "standard"
+        ? `Master Ammar (Lv.${skillVal}) active. Your move as ${playerRole === "w" ? "White" : "Black"}.`
+        : `${setup.label} · Your move as ${playerRole === "w" ? "White" : "Black"}.`,
+      "success"
+    );
+  }
 }
 
 btnCoachHint?.addEventListener("click", () => {
@@ -1987,13 +2119,21 @@ btnCoachRetry?.addEventListener("click", () => {
   }
   gameEpoch += 1;
   coachSeq += 1;
-  if (chess.history().length < 2 && !(chess.turn() === "b" && chess.history().length >= 1)) {
+  const pliesSinceStart = chess.history().length - practiceBasePly;
+  if (pliesSinceStart < 1) {
     showToast("Play a move first before retrying.", "info");
     return;
   }
-  // Undo Master Ammar's reply (if he moved) + student's last move
-  if (chess.turn() === "w") chess.undo();
-  chess.undo();
+  // Undo back to student's previous turn without undoing the preset opening
+  if (chess.turn() === playerRole && pliesSinceStart >= 2) {
+    chess.undo();
+    chess.undo();
+  } else if (chess.turn() !== playerRole) {
+    chess.undo();
+  } else {
+    showToast("Play a move first before retrying.", "info");
+    return;
+  }
   coachHighlightSquares = null;
   lastCoachState = null;
 
@@ -2016,7 +2156,8 @@ btnCoachRetry?.addEventListener("click", () => {
   clearSelection();
   resetMoveHistory();
   const remaining = chess.history();
-  chess.reset();
+  if (practiceStartFen) chess.load(practiceStartFen);
+  else chess.reset();
   let prevMove = null;
   for (const san of remaining) {
     const m = chess.move(san);
@@ -2031,6 +2172,29 @@ btnCoachRetry?.addEventListener("click", () => {
   updateGameUI();
   schedulePreHumanEval();
   setCoachText(getCoachCopy().retry);
+});
+
+practiceSetupSelect?.addEventListener("change", () => {
+  if (localAIMode) startLocalAIMatch();
+});
+
+practiceSideSelect?.addEventListener("change", () => {
+  if (localAIMode) startLocalAIMatch();
+});
+
+practiceSkillSelect?.addEventListener("change", () => {
+  const skillVal = Number(practiceSkillSelect.value) || 20;
+  if (latestMeta) latestMeta.aiDifficulty = skillVal;
+  initStockfish(skillVal);
+  showToast(`Bot level set to Lv.${skillVal}.`, "info");
+});
+
+btnSurpriseSetup?.addEventListener("click", () => {
+  if (!practiceSetupSelect) return;
+  const nonStandard = Object.keys(PRACTICE_SETUPS).filter((k) => k !== "standard" && k !== practiceSetupSelect.value);
+  const pick = nonStandard[Math.floor(Math.random() * nonStandard.length)] || "najdorf";
+  practiceSetupSelect.value = pick;
+  startLocalAIMatch();
 });
 
 document.querySelectorAll("[data-coach-lang]").forEach((btn) => {
@@ -2095,6 +2259,7 @@ btnPracticeAI?.addEventListener("click", () => {
     const mobileAmmarLabel = document.getElementById("mobile-ammar-label");
     if (mobileAmmarLabel) mobileAmmarLabel.textContent = "Ammar";
     magnusCoachCard?.classList.add("hidden");
+    practiceVarietyCard?.classList.add("hidden");
     document.getElementById("mobile-coach-strip")?.classList.add("hidden");
     quickTipsCard?.classList.remove("hidden");
     if (socket) {

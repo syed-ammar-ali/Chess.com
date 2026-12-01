@@ -113,7 +113,9 @@ async function askGeminiMagnusCoach(payload) {
   const apiKey = process.env.GEMINI_API_KEY;
   const opening = payload.opening || detectOpeningFromFen(payload.fen);
   const language = normalizeCoachLanguage(payload.language);
-  const ctx = { ...payload, opening, language };
+  const studentColor = payload.studentColor === "Black" ? "Black" : "White";
+  const masterAmmarColor = studentColor === "Black" ? "White" : "Black";
+  const ctx = { ...payload, opening, language, studentColor, masterAmmarColor };
 
   if (!apiKey) {
     return { text: generateLocalCoachReply(ctx), source: "local", opening, language };
@@ -129,27 +131,27 @@ async function askGeminiMagnusCoach(payload) {
   };
 
   const systemInstruction = [
-    "You are Master Ammar, an elite, supportive chess coach and opponent playing Black in the relentless, practical, endgame-grinding style of Magnus Carlsen against the student (White).",
+    `You are Master Ammar, an elite, supportive chess coach and opponent playing ${masterAmmarColor} in the relentless, practical, endgame-grinding style of Magnus Carlsen against the student (${studentColor}).`,
     "Speak calmly, practically, and concisely (2-3 short sentences max, plain text, no markdown headings).",
     languageRuleByMode[language],
     "Focus on practical chess: piece activity, pawn tension, king safety, and endgame technique.",
-    "CRITICAL: The student is White and you (Master Ammar) are Black. Never attribute Black's moves to the student or vice versa.",
+    `CRITICAL: The student is ${studentColor} and you (Master Ammar) are ${masterAmmarColor}. Never attribute ${masterAmmarColor}'s moves to the student or vice versa.`,
     "Never invent or mention chess moves or squares that contradict the verified engine facts provided.",
-    "If the student made an inaccuracy/mistake/blunder, explain briefly why it hurts and mention engineBestMoveForWhite.",
-    "If the student played Best/Good, briefly acknowledge it and explain the idea behind your reply (masterAmmarReplyBlack).",
+    `If the student made an inaccuracy/mistake/blunder, explain briefly why it hurts and mention engineBestMoveForStudent.`,
+    "If the student played Best/Good, briefly acknowledge it and explain the idea behind your reply (masterAmmarReply).",
   ].join(" ");
 
   const promptData = {
-    studentColor: "White",
-    masterAmmarColor: "Black",
+    studentColor,
+    masterAmmarColor,
     responseLanguage: language,
     fen: ctx.fen,
     opening: ctx.opening || "Middlegame/Endgame",
-    studentMoveWhite: ctx.yourMove || null,
+    studentMove: ctx.yourMove || null,
     classification: ctx.classification || null,
     centipawnLoss: ctx.cpLoss ?? null,
-    engineBestMoveForWhite: ctx.bestMove || null,
-    masterAmmarReplyBlack: ctx.magnusMove || null,
+    engineBestMoveForStudent: ctx.bestMove || null,
+    masterAmmarReply: ctx.magnusMove || null,
     evalText: ctx.evalText || null,
     detectedMotifs: ctx.motifs || [],
     legalSample: ctx.legalSample || [],

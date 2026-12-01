@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Practice Board — Chess Master</title>
+    <title>Practice Board — To You, My Amal</title>
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" href="/images/icon.svg" type="image/svg+xml" />
     <meta name="theme-color" content="#111214" />
@@ -27,7 +27,7 @@
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
         </a>
         <div class="min-w-0">
-          <div class="font-bold text-xs tracking-tight text-[#edeae4] truncate">Chess Master</div>
+          <div class="font-bold text-xs tracking-tight text-[#edeae4] truncate">To You, My Amal</div>
           <div id="mobile-sub-status" class="text-[11px] text-[#8c929c] truncate">Practice Table</div>
         </div>
       </div>
@@ -154,7 +154,7 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#81b64c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19h14"/><path d="M7 16h10l1-8-3 2-3-5-3 5-3-2 1 8Z"/></svg>
           </a>
           <div class="min-w-0 overflow-hidden">
-            <h1 class="font-bold text-sm leading-tight tracking-tight text-[#edeae4] truncate">Chess Master</h1>
+            <h1 class="font-bold text-sm leading-tight tracking-tight text-[#edeae4] truncate">To You, My Amal</h1>
             <p class="text-[11px] text-[#8c929c] truncate">Practice Table</p>
           </div>
         </div>
@@ -221,6 +221,57 @@
         </div>
       </div>
 
+      <!-- Practice Variety: Openings, Endgames, Side & Strength -->
+      <div id="practice-variety-card" class="border border-[#2a2e33] bg-[#141518] rounded-md p-2.5 flex flex-col gap-2 shrink-0">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-[#8c929c]">Practice Variety</span>
+          <button type="button" id="btn-surprise-setup" class="min-h-[26px] px-2 rounded bg-[#202327] hover:bg-[#2a2e33] border border-[#d4a345]/40 text-[10px] font-bold text-[#d4a345] cursor-pointer transition">
+            Surprise Me
+          </button>
+        </div>
+
+        <select id="practice-setup-select" class="w-full min-h-[36px] bg-[#202327] border border-[#2a2e33] rounded px-2 py-1 text-xs text-[#edeae4] outline-none focus:border-[#d4a345]" aria-label="Practice opening or endgame">
+          <option value="standard" selected>Standard Starting Position</option>
+          <optgroup label="Openings">
+            <option value="najdorf">Sicilian Defense: Najdorf</option>
+            <option value="ruy">Ruy Lopez: Morphy Defense</option>
+            <option value="giuoco">Italian Game: Giuoco Piano</option>
+            <option value="qgd">Queen's Gambit Declined</option>
+            <option value="kid">King's Indian Defense</option>
+            <option value="carokann">Caro-Kann: Classical</option>
+            <option value="french">French Defense: Winawer</option>
+            <option value="london">London System</option>
+            <option value="gambit">King's Gambit Accepted</option>
+          </optgroup>
+          <optgroup label="Endgame Drills">
+            <option value="lucena">Endgame: Lucena Bridge (White)</option>
+            <option value="philidor">Endgame: Philidor Defense (Black)</option>
+            <option value="oppBishops">Endgame: Opposite-Color Bishops</option>
+            <option value="queenVsRook">Endgame: Queen vs Rook</option>
+          </optgroup>
+        </select>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="practice-side-select" class="text-[10px] font-bold uppercase tracking-wider text-[#8c929c] block mb-1">Play As</label>
+            <select id="practice-side-select" class="w-full min-h-[34px] bg-[#202327] border border-[#2a2e33] rounded px-2 py-1 text-xs text-[#edeae4] outline-none focus:border-[#6b993f]">
+              <option value="w" selected>White</option>
+              <option value="b">Black</option>
+              <option value="random">Random Side</option>
+            </select>
+          </div>
+          <div>
+            <label for="practice-skill-select" class="text-[10px] font-bold uppercase tracking-wider text-[#8c929c] block mb-1">Bot Level</label>
+            <select id="practice-skill-select" class="w-full min-h-[34px] bg-[#202327] border border-[#2a2e33] rounded px-2 py-1 text-xs text-[#edeae4] outline-none focus:border-[#6b993f]">
+              <option value="5">Casual (Lv. 5)</option>
+              <option value="12">Club (Lv. 12)</option>
+              <option value="16">Strong (Lv. 16)</option>
+              <option value="20" selected>Master (Lv. 20)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
       <!-- Match Status -->
       <div class="border border-[#2a2e33] bg-[#141518] rounded-md p-2.5">
         <div class="flex items-center justify-between mb-1.5 gap-2">
@@ -278,6 +329,8 @@
           <select id="board-theme-select" class="w-full min-h-[36px] bg-[#202327] border border-[#2a2e33] rounded px-2 py-1 text-xs text-[#edeae4] outline-none focus:border-[#6b993f]">
             <option value="classic">Classic</option>
             <option value="walnut">Walnut</option>
+            <option value="rosewood">Rosewood</option>
+            <option value="emerald">Emerald</option>
             <option value="ice">Ice</option>
             <option value="midnight">Midnight</option>
           </select>

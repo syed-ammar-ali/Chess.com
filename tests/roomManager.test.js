@@ -290,6 +290,7 @@ describe("Magnus Coach helpers", () => {
       classification: "Best",
       cpLoss: 0,
       language: "id-en",
+      studentColor: "Black",
     });
     assert.ok(mixMsg.includes("Tajam banget") && mixMsg.includes("Nf3") && mixMsg.includes("d6"));
   });
