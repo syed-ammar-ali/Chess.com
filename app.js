@@ -130,6 +130,7 @@ app.post("/api/coach", coachLimiter, async (req, res) => {
       motifs: Array.isArray(body.motifs) ? body.motifs.slice(0, 5).map(String) : [],
       legalSample: Array.isArray(body.legalSample) ? body.legalSample.slice(0, 8).map(String) : [],
       question: typeof body.question === "string" ? body.question.trim() : null,
+      language: typeof body.language === "string" ? body.language : "en",
     });
     return res.json(result);
   } catch (err) {

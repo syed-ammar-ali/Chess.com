@@ -102,8 +102,50 @@ let lastCoachState = null; // { fenBeforeHuman, bestUci, bestSan, evalText, moti
 let coachHighlightSquares = null; // { from, to }
 let accuracySamples = [];
 let lastRoomHumanTurn = null; // { fenBefore, san }
+let lastCoachPayload = null;
 let gameEpoch = 0;
 let coachSeq = 0;
+
+const COACH_LANG_ORDER = ["en", "id", "id-en"];
+const COACH_UI_COPY = {
+  en: {
+    pillLabel: "EN",
+    name: "English",
+    welcome: "Make your opening move! I'll play and coach every step.",
+    analyzing: "Master Ammar is analyzing...",
+    fallback: "Focus on piece activity and keeping your king safe.",
+    retry: "Move taken back — try a stronger continuation.",
+    placeholder: "Ask Master Ammar...",
+    switched: "Coach language: English",
+  },
+  id: {
+    pillLabel: "ID",
+    name: "Bahasa Indonesia",
+    welcome: "Ayo buat langkah pembukaanmu! Saya akan bermain dan melatih setiap langkah.",
+    analyzing: "Master Ammar sedang menganalisis...",
+    fallback: "Fokus pada aktivitas perwira dan jaga keamanan rajamu.",
+    retry: "Langkah ditarik kembali — coba kelanjutan yang lebih kuat.",
+    placeholder: "Tanya Master Ammar...",
+    switched: "Bahasa Coach: Indonesia",
+  },
+  "id-en": {
+    pillLabel: "MIX",
+    name: "Indoglish (Indo + EN)",
+    welcome: "Yuk buat opening move kamu! Aku main sambil coach tiap step ya.",
+    analyzing: "Master Ammar lagi analyze bentar...",
+    fallback: "Fokus ke piece activity sama keep your king safe dulu ya.",
+    retry: "Langkahnya di-undo — coba cari line yang lebih strong!",
+    placeholder: "Tanya Master Ammar (Indo / EN)...",
+    switched: "Coach Talk: Indo + English",
+  },
+};
+
+const savedCoachLang = localStorage.getItem("chess_coach_lang");
+let coachLanguage = COACH_LANG_ORDER.includes(savedCoachLang) ? savedCoachLang : "en";
+
+function getCoachCopy() {
+  return COACH_UI_COPY[coachLanguage] || COACH_UI_COPY.en;
+}
 
 const VALID_PIECE_SETS = ["cburnett", "merida", "alpha", "maestro"];
 const VALID_THEMES = ["classic", "walnut", "ice", "midnight"];
@@ -341,15 +383,36 @@ function updateCoachBadgeUI(classification, cpLoss) {
   if (mobileAcc) mobileAcc.textContent = `${avg}%`;
 }
 
+function syncCoachLanguageUI() {
+  const copy = getCoachCopy();
+  document.querySelectorAll("[data-coach-lang]").forEach((btn) => {
+    const active = btn.dataset.coachLang === coachLanguage;
+    btn.classList.toggle("bg-[#d4a345]", active);
+    btn.classList.toggle("text-[#111214]", active);
+    btn.classList.toggle("text-[#8c929c]", !active);
+    btn.classList.toggle("hover:text-[#edeae4]", !active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  document.querySelectorAll("[data-cycle-coach-lang]").forEach((btn) => {
+    btn.textContent = copy.pillLabel;
+    btn.title = `Coach language: ${copy.name} (tap to switch)`;
+  });
+  if (coachAskInput) {
+    coachAskInput.placeholder = copy.placeholder;
+  }
+}
+
 async function fetchCoachComment(payload, epoch = gameEpoch) {
   if (!coachMessageEl) return;
   const seq = ++coachSeq;
-  setCoachText("Master Ammar is analyzing...");
+  lastCoachPayload = { ...payload };
+  const copy = getCoachCopy();
+  setCoachText(copy.analyzing);
   try {
     const res = await fetch("/api/coach", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, language: coachLanguage }),
     });
     const data = await res.json();
     if (seq !== coachSeq || epoch !== gameEpoch) return;
@@ -362,8 +425,22 @@ async function fetchCoachComment(payload, epoch = gameEpoch) {
     }
   } catch {
     if (seq === coachSeq && epoch === gameEpoch) {
-      setCoachText("Focus on piece activity and keeping your king safe.");
+      setCoachText(copy.fallback);
     }
+  }
+}
+
+function setCoachLanguage(lang) {
+  if (!COACH_LANG_ORDER.includes(lang) || lang === coachLanguage) return;
+  coachLanguage = lang;
+  localStorage.setItem("chess_coach_lang", lang);
+  syncCoachLanguageUI();
+  const copy = getCoachCopy();
+  showToast(copy.switched, "info");
+  if (lastCoachPayload && (localAIMode || latestMeta?.isAI) && chess.history().length > 0) {
+    fetchCoachComment(lastCoachPayload, gameEpoch);
+  } else if (chess.history().length === 0) {
+    setCoachText(copy.welcome);
   }
 }
 
@@ -1846,6 +1923,7 @@ function startLocalAIMatch() {
   preHumanEval = null;
   preHumanEvalPromise = null;
   lastCoachState = null;
+  lastCoachPayload = null;
   coachHighlightSquares = null;
   queuedPremove = null;
   premoveSourceSquare = null;
@@ -1877,7 +1955,8 @@ function startLocalAIMatch() {
   if (coachAccuracyBadge) coachAccuracyBadge.textContent = "Acc: --";
   const mobileAcc = document.getElementById("mobile-coach-acc");
   if (mobileAcc) mobileAcc.textContent = "--";
-  setCoachText("Make your opening move! I'll play and coach every step.");
+  syncCoachLanguageUI();
+  setCoachText(getCoachCopy().welcome);
   initStockfish(20);
   schedulePreHumanEval();
   renderBoard();
@@ -1947,11 +2026,28 @@ btnCoachRetry?.addEventListener("click", () => {
     }
   }
   lastMove = prevMove;
+  lastCoachPayload = null;
   renderBoard();
   updateGameUI();
   schedulePreHumanEval();
-  setCoachText("Move taken back — try a stronger continuation.");
+  setCoachText(getCoachCopy().retry);
 });
+
+document.querySelectorAll("[data-coach-lang]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    setCoachLanguage(btn.dataset.coachLang);
+  });
+});
+
+document.querySelectorAll("[data-cycle-coach-lang]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const idx = COACH_LANG_ORDER.indexOf(coachLanguage);
+    const next = COACH_LANG_ORDER[(idx + 1) % COACH_LANG_ORDER.length];
+    setCoachLanguage(next);
+  });
+});
+
+syncCoachLanguageUI();
 
 async function askMagnusQuestion() {
   const q = coachAskInput?.value?.trim();
@@ -1982,6 +2078,7 @@ btnPracticeAI?.addEventListener("click", () => {
     localAIMode = false;
     aiThinking = false;
     coachHighlightSquares = null;
+    lastCoachPayload = null;
     queuedPremove = null;
     premoveSourceSquare = null;
     stockfishWorker?.postMessage("stop");

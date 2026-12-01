@@ -1,7 +1,7 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { initSocketHandlers, rooms, Room, calculateElo } = require("../socket/roomManager");
-const { generateLocalCoachReply, detectOpeningFromFen } = require("../services/magnusCoach");
+const { generateLocalCoachReply, detectOpeningFromFen, normalizeCoachLanguage } = require("../services/magnusCoach");
 
 function createMockIo() {
   const events = [];
@@ -267,6 +267,31 @@ describe("Magnus Coach helpers", () => {
       opening,
     });
     assert.ok(msg.includes("Bc4") && msg.includes("Bb5") && msg.includes("Nf6"));
+  });
+
+  it("supports Indonesian (id) and Indoglish (id-en) local coaching with safe fallback", () => {
+    assert.equal(normalizeCoachLanguage("id"), "id");
+    assert.equal(normalizeCoachLanguage("id-en"), "id-en");
+    assert.equal(normalizeCoachLanguage("fr"), "en");
+
+    const idMsg = generateLocalCoachReply({
+      yourMove: "Qh5",
+      bestMove: "Nf3",
+      magnusMove: "Nc6",
+      classification: "Blunder",
+      cpLoss: 240,
+      language: "id",
+    });
+    assert.ok(idMsg.includes("Hati-hati") && idMsg.includes("Nf3") && idMsg.includes("Nc6"));
+
+    const mixMsg = generateLocalCoachReply({
+      yourMove: "Nf3",
+      magnusMove: "d6",
+      classification: "Best",
+      cpLoss: 0,
+      language: "id-en",
+    });
+    assert.ok(mixMsg.includes("Tajam banget") && mixMsg.includes("Nf3") && mixMsg.includes("d6"));
   });
 });
 

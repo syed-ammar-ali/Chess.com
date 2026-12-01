@@ -100,6 +100,7 @@
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-1.5 min-w-0">
             <span class="text-[10px] font-bold uppercase tracking-wider text-[#d4a345] shrink-0">Ammar</span>
+            <button type="button" data-cycle-coach-lang class="min-h-[22px] px-1.5 rounded bg-[#202327] border border-[#2a2e33] text-[9px] font-bold uppercase tracking-wider text-[#edeae4] hover:border-[#d4a345]/50 cursor-pointer shrink-0" title="Switch coach language">EN</button>
             <span id="mobile-coach-badge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#202327] text-[#edeae4] shrink-0"></span>
             <span id="mobile-coach-acc" class="mono-num text-[10px] font-bold text-[#81b64c] px-1">--</span>
           </div>
@@ -189,6 +190,15 @@
             <span id="coach-move-badge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#202327] text-[#edeae4]"></span>
           </div>
           <span id="coach-accuracy-badge" class="mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-[#1b2816] text-[#81b64c] border border-[#6b993f]/40">Acc: --</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-[#8c929c]">Coach Talk</span>
+          <div class="inline-flex rounded bg-[#181a1d] border border-[#2a2e33] p-0.5 gap-0.5" role="group" aria-label="Coach language">
+            <button type="button" data-coach-lang="en" class="px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition bg-[#d4a345] text-[#111214]">EN</button>
+            <button type="button" data-coach-lang="id" class="px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition text-[#8c929c] hover:text-[#edeae4]">Indo</button>
+            <button type="button" data-coach-lang="id-en" class="px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition text-[#8c929c] hover:text-[#edeae4]">Mix</button>
+          </div>
         </div>
 
         <p id="coach-message" class="text-xs text-[#edeae4] leading-relaxed bg-[#181a1d] border border-[#2a2e33] rounded p-2.5 min-h-[52px]">
