@@ -1,5 +1,5 @@
-const CACHE_NAME = "chess-master-v4";
-const IMMUTABLE_ASSETS = ["/images/icon.svg"];
+const CACHE_NAME = "amal-chess-v5";
+const IMMUTABLE_ASSETS = ["/images/icon.svg", "/manifest.json"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

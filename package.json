@@ -4,6 +4,7 @@
   "main": "app.js",
   "scripts": {
     "test": "node --test tests/*.test.js",
+    "build:css": "npx tailwindcss -i ./src/tailwind.css -o ./Public/css/tailwind.css --minify",
     "start": "node app.js",
     "dev": "node --watch app.js"
   },
@@ -20,5 +21,9 @@
     "firebase-admin": "^14.5.1",
     "socket.io": "^4.8.1",
     "uuid": "^14.0.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
   }
 }

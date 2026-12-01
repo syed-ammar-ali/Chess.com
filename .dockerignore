@@ -5,3 +5,5 @@ npm-debug.log
 firebase-service-account.json
 *-firebase-adminsdk-*.json
 tests
+screenshots
+.qodo

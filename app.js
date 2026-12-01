@@ -10,9 +10,19 @@ const { initSocketHandlers } = require("./socket/roomManager");
 const { askGeminiMagnusCoach } = require("./services/magnusCoach");
 
 const app = express();
+app.disable("x-powered-by");
 app.set("trust proxy", 1);
 const server = http.createServer(app);
 const io = socket(server);
+
+// Production security headers (preserving Google Sign-In popup/redirect + Web Workers)
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+  next();
+});
 
 // Simple sliding-window per-IP rate limiter for AI endpoints
 function createRateLimiter({ windowMs = 60_000, maxRequests = 30 } = {}) {
@@ -54,7 +64,7 @@ const firebaseConfig = {
 
 app.set("view engine", "ejs");
 app.use(express.static(path.join(__dirname, "Public")));
-app.use(express.json());
+app.use(express.json({ limit: "32kb" }));
 
 // Pages
 app.get("/", (req, res) => {
@@ -143,6 +153,19 @@ app.post("/api/coach", coachLimiter, async (req, res) => {
 initSocketHandlers(io);
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-  console.log(`Chess server running on http://localhost:${PORT}`);
-});
+if (require.main === module) {
+  server.listen(PORT, () => {
+    console.log(`Chess server running on http://localhost:${PORT}`);
+  });
+
+  const shutdown = (signal) => {
+    console.log(`[${signal}] Shutting down gracefully...`);
+    io.close();
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
+}
+
+module.exports = { app, server, io };
