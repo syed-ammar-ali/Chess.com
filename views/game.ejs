@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Match Room — Chess Master</title>
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" href="/images/icon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#059669" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/css/game.css" />
+  </head>
+  <body class="bg-zinc-950 text-zinc-100 min-h-screen lg:h-screen w-screen overflow-y-auto lg:overflow-hidden flex flex-col lg:flex-row antialiased">
+
+    <!-- Main Chess Arena -->
+    <main class="flex-1 lg:h-full min-w-0 flex flex-col items-center justify-center p-2 sm:p-3 lg:overflow-hidden">
+
+      <!-- Top Player Card -->
+      <div id="opponent-card" class="w-full max-w-[var(--board-size)] bg-zinc-900/85 border border-zinc-800/80 rounded-xl px-3.5 py-1.5 sm:py-2 flex items-center justify-between shadow-md mb-1.5 transition-all">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div id="opponent-avatar" class="w-8 h-8 rounded-lg bg-zinc-800 flex items-center justify-center font-bold text-base border border-zinc-700 shadow-inner overflow-hidden shrink-0">
+            ♟
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span id="opponent-name" class="font-bold text-xs sm:text-sm tracking-tight truncate">Opponent</span>
+              <span id="opponent-badge" class="text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-zinc-800 text-zinc-400">Black</span>
+            </div>
+            <div id="opponent-captured" class="text-xs text-zinc-400 min-h-[16px] tracking-wide flex items-center gap-1 select-none"></div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <div id="opponent-turn-indicator" class="hidden text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 animate-pulse">
+            Thinking...
+          </div>
+          <div id="opponent-timer" class="player-timer hidden">10:00</div>
+        </div>
+      </div>
+
+      <!-- Chessboard -->
+      <div class="chessboard-container">
+        <div class="chessboard"></div>
+
+        <!-- Promotion Modal -->
+        <div
+          id="promotion-modal"
+          class="hidden absolute inset-0 bg-black/70 backdrop-blur-sm rounded-lg flex items-center justify-center z-50 p-4"
+        >
+          <div class="bg-zinc-900 border border-zinc-700 rounded-xl p-5 shadow-2xl text-center max-w-xs w-full">
+            <h3 class="text-sm font-bold text-zinc-200 uppercase tracking-wider mb-2">Pawn Promotion</h3>
+            <p class="text-xs text-zinc-400 mb-4">Choose your piece:</p>
+            <div class="grid grid-cols-4 gap-2.5" id="promotion-options"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Player Card -->
+      <div id="player-card" class="w-full max-w-[var(--board-size)] bg-zinc-900/85 border border-zinc-800/80 rounded-xl px-3.5 py-1.5 sm:py-2 flex items-center justify-between shadow-md mt-1.5 transition-all">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div id="player-avatar" class="w-8 h-8 rounded-lg bg-zinc-800 flex items-center justify-center font-bold text-base border border-zinc-700 shadow-inner overflow-hidden shrink-0">
+            ♙
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span id="player-name" class="font-bold text-xs sm:text-sm tracking-tight truncate">You</span>
+              <span id="player-badge" class="text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400">White</span>
+            </div>
+            <div id="player-captured" class="text-xs text-zinc-400 min-h-[16px] tracking-wide flex items-center gap-1 select-none"></div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <div id="player-turn-indicator" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+            Your Turn
+          </div>
+          <div id="player-timer" class="player-timer hidden">10:00</div>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- Sidebar -->
+    <aside class="w-full lg:w-84 xl:w-96 h-auto lg:h-full bg-zinc-900/70 border-t lg:border-t-0 lg:border-l border-zinc-800/80 flex flex-col p-3.5 gap-2.5 overflow-hidden backdrop-blur z-10 shrink-0">
+
+      <!-- Header & Controls -->
+      <div class="flex items-center justify-between pb-2.5 border-b border-zinc-800/80">
+        <div class="flex items-center gap-2">
+          <a href="/lobby" class="w-8 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-500 flex items-center justify-center font-bold text-lg shadow-lg shadow-emerald-950/50 transition" title="Back to Lobby">
+            ♛
+          </a>
+          <div>
+            <h1 class="font-bold text-sm leading-tight tracking-tight flex items-center gap-1.5">
+              Chess Master <span class="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-1.5 py-0.5 rounded-full font-semibold">Live</span>
+            </h1>
+            <p class="text-[11px] text-zinc-400">Ranked Match Room</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button id="btn-sound-toggle" class="p-2 rounded-lg bg-zinc-800/80 hover:bg-zinc-800 text-zinc-300 hover:text-white transition text-xs border border-zinc-700/50 cursor-pointer" title="Toggle Sound">
+            <span id="sound-icon">🔊</span>
+          </button>
+          <button id="btn-flip" class="p-2 rounded-lg bg-zinc-800/80 hover:bg-zinc-800 text-zinc-300 hover:text-white transition text-xs border border-zinc-700/50 cursor-pointer" title="Flip Board">
+            🔄
+          </button>
+          <button id="btn-draw" class="px-2 py-2 rounded-lg bg-zinc-800/80 hover:bg-zinc-700 text-zinc-200 transition text-xs font-semibold border border-zinc-700/50 cursor-pointer" title="Offer Draw">
+            🤝
+          </button>
+          <button id="btn-resign" class="px-2.5 py-2 rounded-lg bg-rose-600/85 hover:bg-rose-600 text-white transition text-xs font-semibold shadow-sm cursor-pointer" title="Resign Game">
+            🏳 Resign
+          </button>
+        </div>
+      </div>
+
+      <!-- Invite Friend Banner (shown while waiting for second player) -->
+      <div id="invite-banner" class="hidden bg-emerald-950/40 border border-emerald-500/30 rounded-xl p-2.5 flex items-center justify-between gap-2">
+        <span class="text-xs text-emerald-200 font-medium">Share room link to invite opponent</span>
+        <button id="btn-copy-invite" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0 cursor-pointer">
+          🔗 Copy Link
+        </button>
+      </div>
+
+      <!-- Incoming Draw Offer Banner -->
+      <div id="draw-offer-banner" class="hidden bg-amber-950/50 border border-amber-500/40 rounded-xl p-2.5 flex items-center justify-between gap-2">
+        <span id="draw-offer-text" class="text-xs text-amber-200 font-semibold">Opponent offered a draw.</span>
+        <div class="flex gap-1.5 shrink-0">
+          <button id="btn-accept-draw" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">Accept</button>
+          <button id="btn-decline-draw" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold cursor-pointer">Decline</button>
+        </div>
+      </div>
+
+      <!-- Match Status -->
+      <div class="bg-zinc-900/80 border border-zinc-800/80 rounded-xl p-3 shadow-sm">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Match Status</span>
+          <span id="opening-badge" class="hidden text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/20 truncate max-w-[180px]"></span>
+        </div>
+        <div id="status-banner" class="p-2 rounded-lg bg-zinc-800/60 border border-zinc-700/40 text-xs font-medium flex items-center gap-2 text-zinc-200">
+          <span id="status-icon">♙</span>
+          <span id="status-text">Connecting...</span>
+        </div>
+
+        <div class="mt-2 grid grid-cols-2 gap-2 text-xs text-zinc-400">
+          <div class="bg-zinc-800/40 p-2 rounded-lg border border-zinc-800 flex flex-col min-w-0">
+            <span class="text-zinc-500 text-[10px] uppercase font-bold">White</span>
+            <span id="white-status" class="font-medium text-zinc-300 mt-0.5 truncate">Waiting...</span>
+          </div>
+          <div class="bg-zinc-800/40 p-2 rounded-lg border border-zinc-800 flex flex-col min-w-0">
+            <span class="text-zinc-500 text-[10px] uppercase font-bold">Black</span>
+            <span id="black-status" class="font-medium text-zinc-300 mt-0.5 truncate">Waiting...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Move History -->
+      <div class="bg-zinc-900/80 border border-zinc-800/80 rounded-xl p-3 flex-1 min-h-[110px] flex flex-col shadow-sm overflow-hidden">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Move History</span>
+          <div class="flex items-center gap-2">
+            <button id="btn-copy-pgn" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 cursor-pointer" title="Copy PGN">📋 PGN</button>
+            <span id="move-count" class="text-[11px] font-semibold text-zinc-500">0 moves</span>
+          </div>
+        </div>
+
+        <div id="move-history-container" class="flex-1 overflow-y-auto pr-1 text-xs">
+          <table class="w-full border-collapse">
+            <thead class="sticky top-0 bg-zinc-900/95 backdrop-blur z-10">
+              <tr class="text-zinc-500 border-b border-zinc-800/60 text-left text-[11px]">
+                <th class="w-10 font-medium py-1">#</th>
+                <th class="font-medium py-1">White</th>
+                <th class="font-medium py-1">Black</th>
+              </tr>
+            </thead>
+            <tbody id="move-history-body" class="divide-y divide-zinc-800/30"></tbody>
+          </table>
+          <div id="empty-history" class="py-6 text-center text-zinc-600 text-xs">
+            Moves will appear here as you play
+          </div>
+        </div>
+      </div>
+
+      <!-- Theme, Piece Style & Speed -->
+      <div class="bg-zinc-900/80 border border-zinc-800/80 rounded-xl p-2.5 grid grid-cols-3 gap-2 shadow-sm">
+        <div>
+          <label for="board-theme-select" class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">Theme</label>
+          <select id="board-theme-select" class="w-full bg-zinc-800 border border-zinc-700/70 rounded-lg px-2 py-1 text-xs text-zinc-200 outline-none focus:border-emerald-500">
+            <option value="classic">Classic</option>
+            <option value="walnut">Walnut</option>
+            <option value="ice">Ice</option>
+            <option value="midnight">Midnight</option>
+          </select>
+        </div>
+        <div>
+          <label for="piece-set-select" class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">Pieces</label>
+          <select id="piece-set-select" class="w-full bg-zinc-800 border border-zinc-700/70 rounded-lg px-2 py-1 text-xs text-zinc-200 outline-none focus:border-emerald-500">
+            <option value="cburnett">Cburnett</option>
+            <option value="merida">Merida</option>
+            <option value="alpha">Alpha</option>
+            <option value="maestro">Maestro</option>
+          </select>
+        </div>
+        <div>
+          <label for="anim-speed-select" class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">Speed</label>
+          <select id="anim-speed-select" class="w-full bg-zinc-800 border border-zinc-700/70 rounded-lg px-2 py-1 text-xs text-zinc-200 outline-none focus:border-emerald-500">
+            <option value="turbo">Turbo</option>
+            <option value="snappy" selected>Snappy</option>
+            <option value="smooth">Smooth</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Master Ammar AI Coach Panel (shown in AI matches) -->
+      <div id="magnus-coach-card" class="hidden bg-zinc-900/90 border border-indigo-500/35 rounded-xl p-2.5 flex flex-col gap-1.5 shadow-sm shrink-0">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-xs">♛</span>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-300 truncate">Master Ammar · Coach</span>
+            <span id="coach-move-badge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-200"></span>
+          </div>
+          <span id="coach-accuracy-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Acc: --</span>
+        </div>
+
+        <p id="coach-message" class="text-[11px] text-zinc-200 leading-relaxed bg-zinc-950/60 border border-zinc-800/80 rounded-lg p-2 min-h-[44px]">
+          Make your move! I'm Master Ammar — I'll play in Magnus Carlsen's style to win and coach you.
+        </p>
+
+        <div class="flex gap-1.5">
+          <button id="btn-coach-hint" class="px-2 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/30 text-sky-300 text-[10px] font-bold cursor-pointer transition shrink-0">
+            💡 Best
+          </button>
+          <input id="coach-ask-input" type="text" maxlength="300" placeholder="Ask Master Ammar..."
+            class="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1 text-[11px] text-zinc-200 outline-none focus:border-indigo-500" />
+          <button id="btn-coach-ask" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold cursor-pointer transition">Ask</button>
+        </div>
+      </div>
+
+      <!-- In-Game Chat -->
+      <div id="chat-card" class="bg-zinc-900/80 border border-zinc-800/80 rounded-xl p-2.5 flex flex-col gap-1.5 h-36 shrink-0">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Chat</span>
+          <div class="flex gap-1">
+            <button data-quick-chat="👋 Good luck!" class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 cursor-pointer">GLHF</button>
+            <button data-quick-chat="👏 Nice move!" class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 cursor-pointer">Nice!</button>
+            <button data-quick-chat="🤝 Good game!" class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 cursor-pointer">GG</button>
+          </div>
+        </div>
+        <div id="chat-messages" class="flex-1 overflow-y-auto text-xs text-zinc-300 space-y-0.5"></div>
+        <div class="flex gap-1.5">
+          <input id="chat-input" type="text" maxlength="200" placeholder="Send message..."
+            class="flex-1 bg-zinc-800 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-200 outline-none focus:border-emerald-500" />
+          <button id="chat-send" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-xs font-bold cursor-pointer">↑</button>
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- Check Edge Flash Overlay -->
+    <div id="check-flash-overlay"></div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+    <!-- Scripts -->
+    <script
+      src="https://cdn.socket.io/4.8.1/socket.io.min.js"
+      integrity="sha384-mkQ3/7FUtcGyoppY6bz/PORYoGqOl7/aSUMn2ymDOJcapfS6PHqxhRTMh1RR0Q6+"
+      crossorigin="anonymous"
+    ></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/howler@2.2.4/dist/howler.min.js"></script>
+
+    <script>
+      window.firebaseConfig = <%- JSON.stringify(firebaseConfig) %>;
+      window.roomId = <%- JSON.stringify(roomId) %>;
+      window.requireRoomAuth = true;
+    </script>
+    <script type="module" src="/Javascripts/firebase-client.js"></script>
+    <script type="module" src="/Javascripts/chessGame.js"></script>
+  </body>
+</html>

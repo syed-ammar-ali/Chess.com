@@ -1,0 +1,17 @@
+{
+  "name": "Chess Master",
+  "short_name": "Chess Master",
+  "description": "Fast, animated realtime multiplayer chess with AI, clocks, and match history.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#059669",
+  "icons": [
+    {
+      "src": "/images/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

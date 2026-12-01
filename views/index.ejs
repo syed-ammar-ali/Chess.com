@@ -4,6 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Chess Master - Realtime Multiplayer Arena</title>
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" href="/images/icon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#059669" />
 
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -35,192 +38,12 @@
       };
     </script>
 
-    <style>
-      :root {
-        /*
-          Total vertical allocation:
-          - Top card: ~42px
-          - Bottom card: ~42px
-          - Spacing/padding: ~24px
-          Total offset = ~110px.
-          Horizontal allocation on desktop:
-          - Sidebar: ~340px to 380px + padding = ~390px
-        */
-        --board-size: min(calc(100dvh - 116px), calc(100vw - 390px), 820px);
-      }
-
-      @media (max-width: 1023px) {
-        :root {
-          --board-size: min(calc(100dvh - 340px), 94vw, 520px);
-        }
-      }
-
-      body {
-        font-family: 'Plus Jakarta Sans', sans-serif;
-        user-select: none;
-        -webkit-user-select: none;
-      }
-
-      .chessboard-container {
-        position: relative;
-        width: var(--board-size);
-        height: var(--board-size);
-      }
-
-      .chessboard {
-        display: grid;
-        grid-template-columns: repeat(8, minmax(0, 1fr));
-        grid-template-rows: repeat(8, minmax(0, 1fr));
-        width: 100%;
-        height: 100%;
-        border-radius: 8px;
-        overflow: hidden;
-        box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
-      }
-
-      .square {
-        position: relative;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 100%;
-        height: 100%;
-      }
-
-      .square.light {
-        background-color: #eeeed2;
-      }
-
-      .square.dark {
-        background-color: #769656;
-      }
-
-      .square.light.last-move {
-        background-color: #f7f789 !important;
-      }
-
-      .square.dark.last-move {
-        background-color: #baca44 !important;
-      }
-
-      .square.selected {
-        background-color: rgba(235, 97, 80, 0.7) !important;
-      }
-
-      .square.in-check {
-        background: radial-gradient(ellipse at center, rgba(239, 68, 68, 0.9) 0%, rgba(220, 38, 38, 0.4) 65%, transparent 80%) !important;
-      }
-
-      /* Board coordinates */
-      .coord-file {
-        position: absolute;
-        bottom: 2px;
-        right: 4px;
-        font-size: 11px;
-        font-weight: 700;
-        pointer-events: none;
-        line-height: 1;
-      }
-
-      .coord-rank {
-        position: absolute;
-        top: 3px;
-        left: 4px;
-        font-size: 11px;
-        font-weight: 700;
-        pointer-events: none;
-        line-height: 1;
-      }
-
-      .square.light .coord-file,
-      .square.light .coord-rank {
-        color: #769656;
-      }
-
-      .square.dark .coord-file,
-      .square.dark .coord-rank {
-        color: #eeeed2;
-      }
-
-      /* Chess pieces */
-      .piece {
-        position: absolute;
-        width: 12.5%;
-        height: 12.5%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: calc(var(--board-size) / 9.5);
-        cursor: pointer;
-        transition: left 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), 
-                    top 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), 
-                    transform 0.15s ease, 
-                    opacity 0.2s ease;
-        z-index: 20;
-      }
-
-      .piece.draggable {
-        cursor: grab;
-      }
-
-      .piece.draggable:active {
-        cursor: grabbing;
-      }
-
-      .piece.dragging {
-        opacity: 0.35;
-        transform: scale(1.1);
-        z-index: 30;
-      }
-
-      .piece.white {
-        color: #ffffff;
-        filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
-      }
-
-      .piece.black {
-        color: #1c1917;
-        filter: drop-shadow(0 1px 2px rgba(255, 255, 255, 0.5)) drop-shadow(0 0 1px rgba(0, 0, 0, 0.8));
-      }
-
-      /* Move hints */
-      .move-indicator {
-        position: absolute;
-        width: 30%;
-        height: 30%;
-        border-radius: 50%;
-        background-color: rgba(0, 0, 0, 0.22);
-        pointer-events: none;
-        z-index: 15;
-      }
-
-      .capture-indicator {
-        position: absolute;
-        width: 86%;
-        height: 86%;
-        border-radius: 50%;
-        border: 5px solid rgba(0, 0, 0, 0.22);
-        pointer-events: none;
-        z-index: 15;
-      }
-
-      /* Custom scrollbar */
-      ::-webkit-scrollbar {
-        width: 6px;
-      }
-      ::-webkit-scrollbar-track {
-        background: #18181b;
-      }
-      ::-webkit-scrollbar-thumb {
-        background: #3f3f46;
-        border-radius: 3px;
-      }
-    </style>
+    <link rel="stylesheet" href="/css/game.css" />
   </head>
-  <body class="bg-zinc-950 text-zinc-100 h-screen w-screen overflow-hidden flex flex-col lg:flex-row antialiased">
+  <body class="bg-zinc-950 text-zinc-100 min-h-screen lg:h-screen w-screen overflow-y-auto lg:overflow-hidden flex flex-col lg:flex-row antialiased">
     
-    <!-- Main Chess Arena (Zero-scroll, dynamically scaled board) -->
-    <main class="flex-1 h-full min-w-0 flex flex-col items-center justify-center p-2 sm:p-3 overflow-hidden">
+    <!-- Main Chess Arena (Zero-scroll on desktop, dynamically scaled board) -->
+    <main class="flex-1 lg:h-full min-w-0 flex flex-col items-center justify-center p-2 sm:p-3 lg:overflow-hidden">
       
       <!-- Top Player Card (Opponent in White view, User in Black view) -->
       <div id="opponent-card" class="w-full max-w-[var(--board-size)] bg-zinc-900/85 border border-zinc-800/80 rounded-xl px-3.5 py-1.5 sm:py-2 flex items-center justify-between shadow-md mb-1.5 transition-all">
@@ -300,6 +123,13 @@
         </div>
 
         <div class="flex items-center gap-1.5">
+          <a
+            href="/lobby"
+            class="p-2 rounded-lg bg-zinc-800/80 hover:bg-zinc-800 text-zinc-300 hover:text-white transition flex items-center gap-1 text-xs font-medium border border-zinc-700/50"
+            title="Back to Lobby"
+          >
+            <span>🏠</span>
+          </a>
           <button
             id="btn-sound-toggle"
             class="p-2 rounded-lg bg-zinc-800/80 hover:bg-zinc-800 text-zinc-300 hover:text-white transition flex items-center gap-1 text-xs font-medium border border-zinc-700/50"
@@ -309,10 +139,18 @@
           </button>
           <button
             id="btn-flip"
-            class="p-2 rounded-lg bg-zinc-800/80 hover:bg-zinc-800 text-zinc-300 hover:text-white transition flex items-center gap-1 text-xs font-medium border border-zinc-700/50"
+            class="p-2 rounded-lg bg-zinc-800/80 hover:bg-zinc-800 text-zinc-300 hover:text-white transition flex items-center gap-1 text-xs font-medium border border-zinc-700/50 cursor-pointer"
             title="Flip Board View"
           >
             <span>🔄</span>
+          </button>
+          <button
+            id="btn-practice-ai"
+            class="px-2.5 py-2 rounded-lg bg-indigo-600/80 hover:bg-indigo-600 text-white transition flex items-center gap-1 text-xs font-semibold border border-indigo-500/40 cursor-pointer"
+            title="Play & learn against Master Ammar"
+          >
+            <span>♛</span>
+            <span class="text-[11px]" id="practice-ai-label">Master Ammar</span>
           </button>
           <button
             id="btn-reset"
@@ -349,7 +187,10 @@
       <div class="bg-zinc-900/80 border border-zinc-800/80 rounded-xl p-3 sm:p-3.5 flex-1 min-h-[140px] flex flex-col shadow-sm overflow-hidden">
         <div class="flex items-center justify-between mb-2">
           <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Move History</span>
-          <span id="move-count" class="text-[11px] font-semibold text-zinc-500">0 moves</span>
+          <div class="flex items-center gap-2">
+            <button id="btn-copy-pgn" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 cursor-pointer" title="Copy PGN">📋 PGN</button>
+            <span id="move-count" class="text-[11px] font-semibold text-zinc-500">0 moves</span>
+          </div>
         </div>
 
         <!-- Move Log Table -->
@@ -372,16 +213,80 @@
         </div>
       </div>
 
+      <!-- Board, Piece & Speed Customization -->
+      <div class="bg-zinc-900/80 border border-zinc-800/80 rounded-xl p-3 grid grid-cols-3 gap-2 shadow-sm">
+        <div>
+          <label for="board-theme-select" class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">Theme</label>
+          <select id="board-theme-select" class="w-full bg-zinc-800 border border-zinc-700/70 rounded-lg px-2 py-1.5 text-xs text-zinc-200 outline-none focus:border-emerald-500">
+            <option value="classic">Classic</option>
+            <option value="walnut">Walnut</option>
+            <option value="ice">Ice</option>
+            <option value="midnight">Midnight</option>
+          </select>
+        </div>
+        <div>
+          <label for="piece-set-select" class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">Pieces</label>
+          <select id="piece-set-select" class="w-full bg-zinc-800 border border-zinc-700/70 rounded-lg px-2 py-1.5 text-xs text-zinc-200 outline-none focus:border-emerald-500">
+            <option value="cburnett">Cburnett</option>
+            <option value="merida">Merida</option>
+            <option value="alpha">Alpha</option>
+            <option value="maestro">Maestro</option>
+          </select>
+        </div>
+        <div>
+          <label for="anim-speed-select" class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">Speed</label>
+          <select id="anim-speed-select" class="w-full bg-zinc-800 border border-zinc-700/70 rounded-lg px-2 py-1.5 text-xs text-zinc-200 outline-none focus:border-emerald-500">
+            <option value="turbo">Turbo</option>
+            <option value="snappy" selected>Snappy</option>
+            <option value="smooth">Smooth</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Master Ammar AI Coach Panel (shown when Master Ammar is active) -->
+      <div id="magnus-coach-card" class="hidden bg-zinc-900/90 border border-indigo-500/35 rounded-xl p-3 flex flex-col gap-2 shadow-sm">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-sm">♛</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-300 truncate">Master Ammar · Coach</span>
+            <span id="coach-move-badge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-200"></span>
+          </div>
+          <span id="coach-accuracy-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Acc: --</span>
+        </div>
+
+        <p id="coach-message" class="text-xs text-zinc-200 leading-relaxed bg-zinc-950/60 border border-zinc-800/80 rounded-lg p-2.5 min-h-[54px]">
+          Make your opening move! I'm Master Ammar — I'll play in Magnus Carlsen's style to win and teach you every step.
+        </p>
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-coach-hint" class="py-1.5 px-2 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/30 text-sky-300 text-[11px] font-bold cursor-pointer transition">
+            💡 Best Move
+          </button>
+          <button id="btn-coach-retry" class="py-1.5 px-2 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/30 text-amber-300 text-[11px] font-bold cursor-pointer transition">
+            ↩ Retry Move
+          </button>
+        </div>
+
+        <div class="flex gap-1.5">
+          <input id="coach-ask-input" type="text" maxlength="300" placeholder="Ask Master Ammar (e.g. Why?)"
+            class="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1 text-[11px] text-zinc-200 outline-none focus:border-indigo-500" />
+          <button id="btn-coach-ask" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold cursor-pointer transition">Ask</button>
+        </div>
+      </div>
+
       <!-- Quick Tips -->
-      <div class="bg-zinc-900/50 border border-zinc-800/50 rounded-xl p-3 text-xs text-zinc-400 flex items-start gap-2.5">
+      <div id="quick-tips-card" class="bg-zinc-900/50 border border-zinc-800/50 rounded-xl p-3 text-xs text-zinc-400 flex items-start gap-2.5">
         <span class="text-base text-emerald-400">💡</span>
         <div class="text-[11px] leading-relaxed">
           <strong class="text-zinc-300 font-semibold block mb-0.5">Quick Guide</strong>
-          Click or drag pieces to move. Valid destinations and captures are automatically highlighted!
+          Click or drag pieces to move. Shortcuts: <kbd class="px-1 py-0.5 bg-zinc-800 rounded text-zinc-200">F</kbd> flip · <kbd class="px-1 py-0.5 bg-zinc-800 rounded text-zinc-200">M</kbd> mute.
         </div>
       </div>
 
     </aside>
+
+    <!-- Check Edge Flash Overlay -->
+    <div id="check-flash-overlay"></div>
 
     <!-- Toast Notification Banner Container -->
     <div id="toast-container" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
@@ -392,14 +297,9 @@
       integrity="sha384-mkQ3/7FUtcGyoppY6bz/PORYoGqOl7/aSUMn2ymDOJcapfS6PHqxhRTMh1RR0Q6+"
       crossorigin="anonymous"
     ></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/howler@2.2.4/dist/howler.min.js"></script>
 
-    <script
-      src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"
-      integrity="sha512-xRllwz2gdZciIB+AkEbeq+gVhX8VB8XsfqeFbUh+SzHlN96dEduwtTuVuc2u9EROlmW9+yhRlxjif66ORpsgVA=="
-      crossorigin="anonymous"
-      referrerpolicy="no-referrer"
-    ></script>
-
-    <script src="/Javascripts/chessGame.js"></script>
+    <script type="module" src="/Javascripts/chessGame.js"></script>
   </body>
 </html>

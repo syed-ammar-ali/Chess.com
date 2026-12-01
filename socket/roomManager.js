@@ -1,0 +1,767 @@
+const { Chess } = require("chess.js");
+const { v4: uuid } = require("uuid");
+const { ECO } = require("chess-openings");
+const { adminAuth, db, Timestamp, FieldValue, hasServiceAccount } = require("../config/firebase-admin");
+
+const ecoBook = new ECO();
+
+/**
+ * Standard ELO calculation (K = 32).
+ * scoreA: 1 = White win, 0.5 = draw, 0 = White loss.
+ */
+function calculateElo(ratingA, ratingB, scoreA) {
+  const K = 32;
+  const expectedA = 1 / (1 + Math.pow(10, (ratingB - ratingA) / 400));
+  const deltaA = Math.round(K * (scoreA - expectedA));
+  return {
+    newA: Math.max(100, ratingA + deltaA),
+    newB: Math.max(100, ratingB - deltaA),
+    changeA: deltaA === 0 ? 0 : deltaA,
+    changeB: deltaA === 0 ? 0 : -deltaA,
+  };
+}
+
+class GameTimer {
+  constructor(roomId, io, initialSeconds = 600) {
+    this.roomId = roomId;
+    this.io = io;
+    this.initialSeconds = initialSeconds;
+    this.white = initialSeconds;
+    this.black = initialSeconds;
+    this.active = null;
+    this.interval = null;
+    this.onTimeout = null;
+  }
+
+  start(firstColor = "w") {
+    if (this.initialSeconds <= 0) return;
+    this.active = firstColor;
+    this._startTick();
+  }
+
+  switch(toColor) {
+    if (this.initialSeconds <= 0) return;
+    this.active = toColor;
+  }
+
+  pause() {
+    if (this.interval) {
+      clearInterval(this.interval);
+      this.interval = null;
+    }
+  }
+
+  _startTick() {
+    this.pause();
+    this.interval = setInterval(() => {
+      if (!this.active) return;
+      this[this.active] = Math.max(0, this[this.active] - 1);
+      this.io.to(this.roomId).emit("timerTick", {
+        white: this.white,
+        black: this.black,
+      });
+      if (this[this.active] <= 0) {
+        this.pause();
+        this.onTimeout?.(this.active);
+      }
+    }, 1000);
+    this.interval.unref?.();
+  }
+}
+
+class Room {
+  constructor(id, io, options = {}) {
+    this.id = id;
+    this.io = io;
+    this.chess = new Chess();
+    this.timeControlSeconds = options.timeControlSeconds ?? 600;
+    this.isAI = !!options.isAI;
+    this.aiDifficulty = options.aiDifficulty ?? 8;
+    this.skipPersistence = !!options.skipPersistence;
+    this.white = null; // { uid, displayName, photoURL, rating, socketId }
+    this.black = null;
+    this.spectators = new Set();
+    this.state = "waiting"; // 'waiting' | 'playing' | 'ended'
+    this.startedAt = null;
+    this.opening = null;
+    this.lastMove = null;
+    this.drawOfferBy = null;
+    this.rematchRequests = new Set();
+    this.disconnectTimers = new Map();
+
+    this.timer = new GameTimer(id, io, this.timeControlSeconds);
+    this.timer.onTimeout = (color) => this._handleTimeout(color);
+
+    if (this.isAI) {
+      this.black = {
+        uid: null,
+        displayName: `Master Ammar (Lv.${this.aiDifficulty})`,
+        photoURL: null,
+        rating: 800 + this.aiDifficulty * 85,
+        socketId: "AI",
+      };
+    }
+  }
+
+  reserveSlot(user) {
+    if (!this.white) {
+      this.white = { ...user, socketId: null };
+      return "w";
+    }
+    if (!this.black) {
+      this.black = { ...user, socketId: null };
+      return "b";
+    }
+    return null;
+  }
+
+  _isSocketConnected(socketId) {
+    if (!socketId || socketId === "AI") return false;
+    const map = this.io.sockets?.sockets;
+    if (!map) return true;
+    return !!map.get(socketId)?.connected;
+  }
+
+  joinGameSocket(socket, user) {
+    let role = null;
+
+    // 1. Rebind existing slot by UID (e.g. lobby -> /game/:roomId navigation or page refresh)
+    if (
+      user?.uid &&
+      this.white?.uid === user.uid &&
+      (!this._isSocketConnected(this.white.socketId) || this.white.socketId === socket.id)
+    ) {
+      this.white.socketId = socket.id;
+      role = "w";
+    } else if (
+      user?.uid &&
+      this.black?.uid === user.uid &&
+      (!this._isSocketConnected(this.black.socketId) || this.black.socketId === socket.id)
+    ) {
+      this.black.socketId = socket.id;
+      role = "b";
+    } else if (this.white && !this.white.socketId && !this.white.uid) {
+      // Guest creator joining their own room
+      this.white.socketId = socket.id;
+      role = "w";
+    } else if (!this.white) {
+      this.white = { ...user, socketId: socket.id };
+      role = "w";
+    } else if (!this.black) {
+      this.black = { ...user, socketId: socket.id };
+      role = "b";
+    } else if (this.black && !this.black.socketId) {
+      this.black.socketId = socket.id;
+      role = "b";
+    }
+
+    if (!role) {
+      this.spectators.add(socket.id);
+      socket.join(this.id);
+      socket.emit("spectatorRole");
+      socket.emit("boardState", this.chess.fen());
+      socket.emit("gameMeta", this._meta());
+      socket.emit("timerTick", { white: this.timer.white, black: this.timer.black });
+      return null;
+    }
+
+    // Cancel any pending disconnect forfeit timer for this role
+    if (this.disconnectTimers.has(role)) {
+      clearTimeout(this.disconnectTimers.get(role));
+      this.disconnectTimers.delete(role);
+    }
+
+    socket.join(this.id);
+    socket.emit("playerRole", role);
+    socket.emit("boardState", this.chess.fen());
+    socket.emit("timerTick", { white: this.timer.white, black: this.timer.black });
+
+    // Start game if both seats are live in the room
+    const whiteReady = !!(this.white?.socketId);
+    const blackReady = !!(this.black?.socketId);
+    if (whiteReady && blackReady && this.state === "waiting") {
+      this._startGame();
+    } else {
+      this.io.to(this.id).emit("gameMeta", this._meta());
+    }
+
+    return role;
+  }
+
+  _startGame() {
+    this.state = "playing";
+    this.startedAt = new Date();
+    this.io.to(this.id).emit("gameStart", {
+      white: this._publicPlayer(this.white),
+      black: this._publicPlayer(this.black),
+      isAI: this.isAI,
+      aiDifficulty: this.aiDifficulty,
+    });
+    this.io.to(this.id).emit("boardState", this.chess.fen());
+    this.io.to(this.id).emit("gameMeta", this._meta());
+    this.timer.start("w");
+  }
+
+  handleMove(socket, move, { asAI = false } = {}) {
+    if (this.state !== "playing") {
+      return socket.emit("errorMessage", "Game is not in progress.");
+    }
+
+    const color = asAI ? "b" : this._colorOf(socket.id);
+    if (!color) return socket.emit("errorMessage", "Spectators cannot make moves.");
+    if (asAI && (!this.isAI || this.white?.socketId !== socket.id)) {
+      return socket.emit("errorMessage", "Unauthorized AI move.");
+    }
+    if (this.chess.turn() !== color) {
+      return socket.emit("errorMessage", "Wait for your turn!");
+    }
+
+    if (!move || !move.from || !move.to) {
+      return socket.emit("errorMessage", "Invalid move parameters.");
+    }
+
+    const piece = this.chess.get(move.from);
+    if (!piece) return socket.emit("errorMessage", "No piece at starting square.");
+    if (piece.color !== color) return socket.emit("errorMessage", "You can only move your own pieces.");
+
+    const targetRank = parseInt(move.to[1], 10);
+    if (piece.type === "p" && (targetRank === 8 || targetRank === 1)) {
+      move.promotion = move.promotion || "q";
+    }
+
+    let result = null;
+    try {
+      result = this.chess.move(move);
+    } catch {
+      result = null;
+    }
+
+    if (!result) {
+      return socket.emit("errorMessage", "Illegal move according to chess rules!");
+    }
+
+    // Clear any stale draw offer after a move
+    this.drawOfferBy = null;
+    this.lastMove = { from: result.from, to: result.to };
+
+    // Update opening name if position matches ECO book
+    try {
+      const entry = ecoBook.lookupSync(this.chess.fen());
+      if (entry?.name) {
+        this.opening = entry.code ? `${entry.code}: ${entry.name}` : entry.name;
+      }
+    } catch {
+      // Ignore opening lookup errors
+    }
+
+    this.timer.switch(this.chess.turn());
+
+    this.io.to(this.id).emit("move", move);
+    this.io.to(this.id).emit("boardState", this.chess.fen());
+    this.io.to(this.id).emit("gameMeta", this._meta());
+
+    if (this.chess.isCheckmate()) {
+      this._endGame(color, "checkmate");
+    } else if (this.chess.isDraw()) {
+      const reason = this.chess.isStalemate() ? "stalemate" : "draw";
+      this._endGame(null, reason);
+    } else if (this.chess.isCheck()) {
+      const checkedColor = this.chess.turn() === "w" ? "White" : "Black";
+      this.io.to(this.id).emit("gameStatus", {
+        type: "check",
+        checkedColor,
+        message: `Check! ${checkedColor} is in check.`,
+      });
+    }
+  }
+
+  handleResign(socket) {
+    const color = this._colorOf(socket.id);
+    if (!color || this.state !== "playing") return;
+    const winnerColor = color === "w" ? "b" : "w";
+    this._endGame(winnerColor, "resign");
+  }
+
+  handleDrawOffer(socket) {
+    if (this.isAI) return socket.emit("errorMessage", "You cannot offer a draw to Stockfish AI.");
+    const color = this._colorOf(socket.id);
+    if (!color || this.state !== "playing") return;
+    if (this.drawOfferBy === color) return;
+
+    this.drawOfferBy = color;
+    const opponentSocketId = color === "w" ? this.black?.socketId : this.white?.socketId;
+    if (opponentSocketId) {
+      this.io.to(opponentSocketId).emit("drawOffer", {
+        fromColor: color,
+        fromName: color === "w" ? this.white?.displayName : this.black?.displayName,
+      });
+    }
+  }
+
+  handleDrawResponse(socket, accepted) {
+    const color = this._colorOf(socket.id);
+    if (!color || !this.drawOfferBy || this.drawOfferBy === color) return;
+    const offererSocketId = this._socketOf(this.drawOfferBy);
+    if (accepted) {
+      this._endGame(null, "agreement");
+    } else {
+      this.drawOfferBy = null;
+      if (offererSocketId) this.io.to(offererSocketId).emit("drawDeclined");
+    }
+  }
+
+  handleRematch(socket) {
+    const color = this._colorOf(socket.id);
+    if (!color || this.state !== "ended") return;
+
+    if (this.isAI) {
+      this._resetForRematch(false);
+      return;
+    }
+
+    this.rematchRequests.add(color);
+    if (this.rematchRequests.size >= 2) {
+      this._resetForRematch(true);
+    } else {
+      const opponentSocketId = color === "w" ? this.black?.socketId : this.white?.socketId;
+      if (opponentSocketId) {
+        this.io.to(opponentSocketId).emit("rematchRequested", {
+          byName: color === "w" ? this.white?.displayName : this.black?.displayName,
+        });
+      }
+      socket.emit("gameStatus", "Rematch requested — waiting for opponent...");
+    }
+  }
+
+  _resetForRematch(swapColors = true) {
+    this.chess = new Chess();
+    this.startedAt = null;
+    this.opening = null;
+    this.lastMove = null;
+    this.drawOfferBy = null;
+    this.rematchRequests.clear();
+
+    if (swapColors) {
+      const prevWhite = this.white;
+      this.white = this.black;
+      this.black = prevWhite;
+    }
+
+    this.timer.pause();
+    this.timer = new GameTimer(this.id, this.io, this.timeControlSeconds);
+    this.timer.onTimeout = (c) => this._handleTimeout(c);
+
+    if (swapColors) {
+      if (this.white?.socketId) this.io.to(this.white.socketId).emit("playerRole", "w");
+      if (this.black?.socketId && this.black.socketId !== "AI") {
+        this.io.to(this.black.socketId).emit("playerRole", "b");
+      }
+    }
+
+    this.io.to(this.id).emit("gameStatus", {
+      type: "reset",
+      message: swapColors ? "Rematch started! Good luck." : "New game started! The board has been reset.",
+    });
+
+    if (this.white?.socketId && this.black?.socketId) {
+      this._startGame();
+    } else {
+      this.state = "waiting";
+      this.io.to(this.id).emit("boardState", this.chess.fen());
+      this.io.to(this.id).emit("gameMeta", this._meta());
+    }
+  }
+
+  _handleTimeout(loserColor) {
+    const winnerColor = loserColor === "w" ? "b" : "w";
+    this._endGame(winnerColor, "timeout");
+  }
+
+  async _endGame(winnerColor, reason) {
+    if (this.state === "ended") return;
+    this.state = "ended";
+    this.timer.pause();
+
+    const isDraw = !winnerColor;
+    const winnerName =
+      winnerColor === "w"
+        ? this.white?.displayName || "White"
+        : this.black?.displayName || "Black";
+    const loserName =
+      winnerColor === "w"
+        ? this.black?.displayName || "Black"
+        : this.white?.displayName || "White";
+
+    const eloData = await this._saveGame(winnerColor, reason, isDraw);
+
+    this.io.to(this.id).emit("gameStatus", {
+      type: isDraw
+        ? "draw"
+        : reason === "timeout"
+          ? "timeout"
+          : reason === "resign"
+            ? "resign"
+            : "checkmate",
+      winner: winnerName,
+      loser: loserName,
+      winnerColor,
+      reason,
+      gameId: eloData?.saved ? this.id : null,
+      eloChange: eloData?.eloChange || null,
+      opening: this.opening,
+      message: isDraw ? `Draw — ${reason}` : `${winnerName} wins by ${reason}!`,
+    });
+    this.io.to(this.id).emit("gameMeta", this._meta());
+  }
+
+  async _saveGame(winnerColor, reason, isDraw) {
+    if (this.skipPersistence) return null;
+    if (!hasServiceAccount) {
+      console.warn(`[Room ${this.id}] Skipping Firestore game save (no service account JSON).`);
+      return null;
+    }
+
+    const playerUids = [this.white?.uid, this.black?.uid].filter(Boolean);
+    if (!playerUids.length) return null;
+
+    const now = new Date();
+    const durationSeconds = this.startedAt
+      ? Math.max(1, Math.round((now.getTime() - this.startedAt.getTime()) / 1000))
+      : 0;
+
+    const isRatedPvP = !!(this.white?.uid && this.black?.uid && !this.isAI);
+    const whiteRating = this.white?.rating ?? 1200;
+    const blackRating = this.black?.rating ?? 1200;
+    const scoreWhite = isDraw ? 0.5 : winnerColor === "w" ? 1 : 0;
+    const eloResult = isRatedPvP
+      ? calculateElo(whiteRating, blackRating, scoreWhite)
+      : { newA: whiteRating, newB: blackRating, changeA: 0, changeB: 0 };
+
+    const gameDoc = {
+      roomId: this.id,
+      playerUids,
+      isAI: this.isAI,
+      white: this._publicPlayer(this.white),
+      black: this._publicPlayer(this.black),
+      moves: this.chess.history(),
+      pgn: this.chess.pgn(),
+      finalFen: this.chess.fen(),
+      opening: this.opening || "Starting Position",
+      result: isDraw ? "draw" : winnerColor === "w" ? "white" : "black",
+      resultReason: reason,
+      timeControlSeconds: this.timeControlSeconds,
+      startedAt: Timestamp.fromDate(this.startedAt || now),
+      endedAt: Timestamp.fromDate(now),
+      durationSeconds,
+      eloChange: {
+        white: eloResult.changeA,
+        black: eloResult.changeB,
+      },
+    };
+
+    try {
+      await db.collection("games").doc(this.id).set(gameDoc);
+
+      const batch = db.batch();
+      if (this.white?.uid) {
+        const whiteRef = db.collection("users").doc(this.white.uid);
+        const statsUpdate = {
+          gamesPlayed: FieldValue.increment(1),
+          wins: FieldValue.increment(!isDraw && winnerColor === "w" ? 1 : 0),
+          losses: FieldValue.increment(!isDraw && winnerColor === "b" ? 1 : 0),
+          draws: FieldValue.increment(isDraw ? 1 : 0),
+        };
+        if (isRatedPvP) {
+          statsUpdate.rating = eloResult.newA;
+          this.white.rating = eloResult.newA;
+        }
+        batch.set(whiteRef, { stats: statsUpdate }, { merge: true });
+      }
+
+      if (this.black?.uid) {
+        const blackRef = db.collection("users").doc(this.black.uid);
+        const statsUpdate = {
+          gamesPlayed: FieldValue.increment(1),
+          wins: FieldValue.increment(!isDraw && winnerColor === "b" ? 1 : 0),
+          losses: FieldValue.increment(!isDraw && winnerColor === "w" ? 1 : 0),
+          draws: FieldValue.increment(isDraw ? 1 : 0),
+        };
+        if (isRatedPvP) {
+          statsUpdate.rating = eloResult.newB;
+          this.black.rating = eloResult.newB;
+        }
+        batch.set(blackRef, { stats: statsUpdate }, { merge: true });
+      }
+
+      await batch.commit();
+      return { saved: true, eloChange: gameDoc.eloChange };
+    } catch (err) {
+      console.error(`[Room ${this.id}] Failed to save game to Firestore:`, err);
+      return null;
+    }
+  }
+
+  _colorOf(socketId) {
+    if (this.white?.socketId === socketId) return "w";
+    if (this.black?.socketId === socketId) return "b";
+    return null;
+  }
+
+  _socketOf(color) {
+    return color === "w" ? this.white?.socketId : this.black?.socketId;
+  }
+
+  _publicPlayer(p) {
+    if (!p) return null;
+    return {
+      uid: p.uid || null,
+      displayName: p.displayName || "Player",
+      photoURL: p.photoURL || null,
+      rating: p.rating ?? 1200,
+    };
+  }
+
+  _meta() {
+    return {
+      roomId: this.id,
+      whiteConnected: !!this.white?.socketId,
+      blackConnected: !!this.black?.socketId,
+      white: this._publicPlayer(this.white),
+      black: this._publicPlayer(this.black),
+      turn: this.chess.turn(),
+      fen: this.chess.fen(),
+      moves: this.chess.history(),
+      lastMove: this.lastMove,
+      state: this.state,
+      isAI: this.isAI,
+      aiDifficulty: this.aiDifficulty,
+      opening: this.opening,
+      timeControlSeconds: this.timeControlSeconds,
+    };
+  }
+}
+
+const rooms = new Map();
+const lobbyWaitingQueue = new Map(); // timeControlSeconds -> { room, lobbySocketId }
+
+function getRoomForSocket(socketId) {
+  for (const room of rooms.values()) {
+    if (
+      room.white?.socketId === socketId ||
+      room.black?.socketId === socketId ||
+      room.spectators.has(socketId)
+    ) {
+      return room;
+    }
+  }
+  return null;
+}
+
+function initSocketHandlers(io) {
+  io.use(async (socket, next) => {
+    const token = socket.handshake.auth?.token;
+    if (token) {
+      try {
+        const decoded = await adminAuth.verifyIdToken(token);
+        let rating = 1200;
+        if (hasServiceAccount) {
+          try {
+            const snap = await db.collection("users").doc(decoded.uid).get();
+            rating = snap.data()?.stats?.rating ?? 1200;
+          } catch {
+            rating = 1200;
+          }
+        }
+        socket.user = {
+          uid: decoded.uid,
+          displayName: decoded.name || decoded.email?.split("@")[0] || "Player",
+          photoURL: decoded.picture || null,
+          rating,
+        };
+      } catch {
+        socket.user = null;
+      }
+    } else {
+      socket.user = null;
+    }
+    next();
+  });
+
+  // Legacy global practice room (/play) for zero-auth quick testing
+  const practiceRoom = new Room("practice-arena", io, { timeControlSeconds: 0 });
+  rooms.set(practiceRoom.id, practiceRoom);
+
+  io.on("connection", (socket) => {
+    const userPayload = socket.user || {
+      uid: null,
+      displayName: "Guest",
+      photoURL: null,
+      rating: 1200,
+    };
+
+    // ── Lobby Matchmaking ───────────────────────────────────────
+    socket.on("quickMatch", ({ timeControl = 600 } = {}) => {
+      if (!socket.user) {
+        return socket.emit("errorMessage", "Please sign in with Google to play ranked matches.");
+      }
+
+      const tc = [60, 300, 600, 1800].includes(Number(timeControl)) ? Number(timeControl) : 600;
+      const queued = lobbyWaitingQueue.get(tc);
+
+      if (queued && queued.lobbySocketId !== socket.id && queued.room.state === "waiting" && !queued.room.black) {
+        queued.room.reserveSlot(userPayload);
+        lobbyWaitingQueue.delete(tc);
+
+        io.to(queued.lobbySocketId).emit("matched", { roomId: queued.room.id });
+        socket.emit("matched", { roomId: queued.room.id });
+      } else {
+        const room = new Room(uuid(), io, { timeControlSeconds: tc });
+        rooms.set(room.id, room);
+        room.reserveSlot(userPayload);
+        lobbyWaitingQueue.set(tc, { room, lobbySocketId: socket.id });
+        socket.emit("waitingForOpponent", { roomId: room.id, timeControl: tc });
+      }
+    });
+
+    socket.on("cancelQuickMatch", () => {
+      for (const [tc, entry] of lobbyWaitingQueue.entries()) {
+        if (entry.lobbySocketId === socket.id) {
+          rooms.delete(entry.room.id);
+          lobbyWaitingQueue.delete(tc);
+        }
+      }
+    });
+
+    socket.on("createRoom", ({ timeControl = 600 } = {}) => {
+      const tc = [60, 300, 600, 1800].includes(Number(timeControl)) ? Number(timeControl) : 600;
+      const room = new Room(uuid(), io, { timeControlSeconds: tc });
+      rooms.set(room.id, room);
+      room.reserveSlot(userPayload);
+      socket.emit("roomCreated", { roomId: room.id });
+    });
+
+    socket.on("createAIGame", ({ difficulty = 8 } = {}) => {
+      const diff = Math.min(20, Math.max(1, Number(difficulty) || 8));
+      const room = new Room(uuid(), io, {
+        timeControlSeconds: 0,
+        isAI: true,
+        aiDifficulty: diff,
+      });
+      rooms.set(room.id, room);
+      room.reserveSlot(userPayload);
+      socket.emit("matched", { roomId: room.id });
+    });
+
+    // ── Room Join ───────────────────────────────────────────────
+    socket.on("joinRoom", ({ roomId } = {}) => {
+      const targetId = roomId || practiceRoom.id;
+      const room = rooms.get(targetId);
+      if (!room) {
+        return socket.emit("errorMessage", "Room not found or expired.");
+      }
+      room.joinGameSocket(socket, userPayload);
+    });
+
+    // ── Gameplay Events ─────────────────────────────────────────
+    socket.on("move", (move) => {
+      const room = getRoomForSocket(socket.id);
+      if (!room) return socket.emit("errorMessage", "No active room found.");
+      room.handleMove(socket, move);
+    });
+
+    socket.on("aiMove", (move) => {
+      const room = getRoomForSocket(socket.id);
+      if (!room) return;
+      room.handleMove(socket, move, { asAI: true });
+    });
+
+    socket.on("resign", () => {
+      const room = getRoomForSocket(socket.id);
+      room?.handleResign(socket);
+    });
+
+    socket.on("offerDraw", () => {
+      const room = getRoomForSocket(socket.id);
+      room?.handleDrawOffer(socket);
+    });
+
+    socket.on("respondDraw", ({ accepted } = {}) => {
+      const room = getRoomForSocket(socket.id);
+      room?.handleDrawResponse(socket, !!accepted);
+    });
+
+    socket.on("requestRematch", () => {
+      const room = getRoomForSocket(socket.id);
+      room?.handleRematch(socket);
+    });
+
+    socket.on("resetGame", () => {
+      const room = getRoomForSocket(socket.id);
+      if (!room) return;
+      if (room.id === practiceRoom.id || room.isAI) {
+        room._resetForRematch(false);
+      }
+    });
+
+    socket.on("chatMessage", (text) => {
+      if (typeof text !== "string" || !text.trim() || text.length > 200) return;
+      const room = getRoomForSocket(socket.id);
+      if (!room) return;
+      io.to(room.id).emit("chatMessage", {
+        sender: userPayload.displayName,
+        text: text.trim(),
+      });
+    });
+
+    // ── Disconnect Handling ─────────────────────────────────────
+    socket.on("disconnect", () => {
+      // Remove from lobby waiting queue if still in lobby
+      for (const [tc, entry] of lobbyWaitingQueue.entries()) {
+        if (entry.lobbySocketId === socket.id) {
+          rooms.delete(entry.room.id);
+          lobbyWaitingQueue.delete(tc);
+        }
+      }
+
+      const room = getRoomForSocket(socket.id);
+      if (!room) return;
+
+      const color = room._colorOf(socket.id);
+      if (color) {
+        if (color === "w") room.white.socketId = null;
+        if (color === "b") room.black.socketId = null;
+
+        if (room.id === practiceRoom.id) {
+          if (!room.white?.socketId && !room.black?.socketId) {
+            room.chess = new Chess();
+            room.lastMove = null;
+            room.opening = null;
+            room.state = "waiting";
+          }
+          io.to(room.id).emit("gameMeta", room._meta());
+          return;
+        }
+
+        if (room.state === "playing" && !room.isAI) {
+          io.to(room.id).emit("gameStatus", {
+            type: "disconnect",
+            message: `${color === "w" ? "White" : "Black"} disconnected — 30s to reconnect...`,
+          });
+          io.to(room.id).emit("gameMeta", room._meta());
+
+          const timerId = setTimeout(() => {
+            if (room.state === "playing") {
+              const winnerColor = color === "w" ? "b" : "w";
+              room._endGame(winnerColor, "disconnect");
+            }
+          }, 30_000);
+          room.disconnectTimers.set(color, timerId);
+        }
+      }
+
+      room.spectators.delete(socket.id);
+    });
+  });
+}
+
+module.exports = { initSocketHandlers, rooms, Room, GameTimer, calculateElo };

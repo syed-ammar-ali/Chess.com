@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chess Master — Realtime Multiplayer Arena</title>
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" href="/images/icon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#059669" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      body {
+        font-family: "Plus Jakarta Sans", sans-serif;
+        overflow: hidden;
+      }
+      .float-piece {
+        position: absolute;
+        opacity: 0.05;
+        animation: floatDrift linear infinite;
+        pointer-events: none;
+        user-select: none;
+      }
+      @keyframes floatDrift {
+        0%   { transform: translateY(110vh) rotate(0deg); }
+        100% { transform: translateY(-20vh) rotate(360deg); }
+      }
+      .glow-btn {
+        box-shadow: 0 0 32px rgba(16, 185, 129, 0.38);
+        transition: box-shadow 0.25s ease, transform 0.2s ease;
+      }
+      .glow-btn:hover {
+        box-shadow: 0 0 48px rgba(16, 185, 129, 0.62);
+        transform: translateY(-2px);
+      }
+    </style>
+  </head>
+  <body class="bg-zinc-950 text-zinc-100 min-h-screen flex items-center justify-center relative antialiased">
+
+    <% const pieces = ["♙","♟","♘","♞","♗","♝","♖","♜","♕","♛","♔","♚"]; %>
+    <% for (let i = 0; i < 16; i++) { %>
+      <div
+        class="float-piece"
+        style="
+          left: <%= (i * 6.5 + (i % 3) * 2) % 96 %>%;
+          animation-duration: <%= 14 + (i % 5) * 4 %>s;
+          animation-delay: -<%= (i * 2.3) % 16 %>s;
+          font-size: <%= 2.5 + (i % 4) * 1.1 %>rem;
+        "
+      >
+        <%= pieces[i % pieces.length] %>
+      </div>
+    <% } %>
+
+    <main class="relative z-10 text-center px-6 max-w-xl w-full">
+      <div class="w-20 h-20 rounded-2xl bg-emerald-600 flex items-center justify-center text-5xl mx-auto mb-6 shadow-2xl shadow-emerald-950/80 border border-emerald-400/20">
+        ♛
+      </div>
+
+      <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 mb-4">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+        Live Multiplayer Chess Arena
+      </span>
+
+      <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight mb-3 text-white">
+        Chess Master
+      </h1>
+      <p class="text-zinc-400 text-base sm:text-lg mb-8 leading-relaxed">
+        Fast, animated chess that feels real. Challenge friends, climb your rating, and save every match.
+      </p>
+
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+        <button
+          id="btn-google-login"
+          onclick="signInWithGoogle()"
+          class="glow-btn w-full sm:w-auto px-7 py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-base rounded-2xl flex items-center justify-center gap-3 cursor-pointer"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#fff" d="M12 11h8.533c.044.385.067.78.067 1.184 0 5.26-3.542 9-8.6 9C5.9 21.184 2 17.273 2 12S5.9 2.816 12 2.816c2.455 0 4.51.892 6.1 2.37l-2.465 2.464C14.546 6.698 13.37 6.2 12 6.2 8.924 6.2 6.4 8.73 6.4 12s2.524 5.8 5.6 5.8c2.65 0 4.467-1.54 4.9-3.6H12v-3.2Z"/>
+          </svg>
+          Continue with Google
+        </button>
+
+        <a
+          href="/play"
+          class="w-full sm:w-auto px-6 py-3.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 font-semibold text-base rounded-2xl border border-zinc-800 transition flex items-center justify-center gap-2"
+        >
+          ⚡ Quick Practice Board
+        </a>
+      </div>
+
+      <p id="auth-redirect-status" class="text-zinc-500 text-xs mt-6">
+        Sign in with Google to save match history, stats, and rating.
+      </p>
+    </main>
+
+    <script>
+      window.firebaseConfig = <%- JSON.stringify(firebaseConfig) %>;
+      window.addEventListener("authReady", () => {
+        const status = document.getElementById("auth-redirect-status");
+        if (status) status.textContent = "Signed in! Entering lobby...";
+        window.location.href = "/lobby";
+      });
+    </script>
+    <script type="module" src="/Javascripts/firebase-client.js"></script>
+  </body>
+</html>
