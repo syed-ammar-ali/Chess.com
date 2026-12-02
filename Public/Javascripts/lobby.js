@@ -63,18 +63,30 @@ window.addEventListener("authReady", async (e) => {
 
   const userNameEl = document.getElementById("user-name");
   const userEmailEl = document.getElementById("user-email");
-  const userMetaEl = document.getElementById("user-meta");
   const avatarEl = document.getElementById("user-avatar");
+  const avatarFallbackEl = document.getElementById("user-avatar-fallback");
+  const modalAvatarEl = document.getElementById("profile-modal-avatar");
+  const modalFallbackEl = document.getElementById("profile-modal-fallback");
   const vipBadge = document.getElementById("vip-crown-badge");
+  const initialLetter = (user.displayName || user.email || "P").trim()[0]?.toUpperCase() || "P";
 
   if (userNameEl) userNameEl.textContent = user.displayName;
   if (userEmailEl) userEmailEl.textContent = user.email || "";
-  userMetaEl?.classList.remove("hidden");
+  if (avatarFallbackEl) avatarFallbackEl.textContent = initialLetter;
+  if (modalFallbackEl) modalFallbackEl.textContent = initialLetter;
   vipBadge?.classList.toggle("hidden", !user.isVip);
 
-  if (user.photoURL && avatarEl) {
-    avatarEl.src = user.photoURL;
-    avatarEl.classList.remove("hidden");
+  if (user.photoURL) {
+    if (avatarEl) {
+      avatarEl.src = user.photoURL;
+      avatarEl.classList.remove("hidden");
+    }
+    avatarFallbackEl?.classList.add("hidden");
+    if (modalAvatarEl) {
+      modalAvatarEl.src = user.photoURL;
+      modalAvatarEl.classList.remove("hidden");
+    }
+    modalFallbackEl?.classList.add("hidden");
   }
 
   initNameAndVipControls(user);
@@ -84,11 +96,23 @@ window.addEventListener("authReady", async (e) => {
     const profile = await window.getUserStats(user.uid);
     if (profile?.stats) {
       const s = profile.stats;
-      document.getElementById("stat-rating").textContent = s.rating ?? 1200;
-      document.getElementById("stat-wins").textContent = s.wins ?? 0;
-      document.getElementById("stat-losses").textContent = s.losses ?? 0;
-      document.getElementById("stat-draws").textContent = s.draws ?? 0;
+      const rating = s.rating ?? 0;
+      const wins = s.wins ?? 0;
+      const losses = s.losses ?? 0;
+      const draws = s.draws ?? 0;
+      document.getElementById("stat-rating").textContent = rating;
+      document.getElementById("stat-wins").textContent = wins;
+      document.getElementById("stat-losses").textContent = losses;
+      document.getElementById("stat-draws").textContent = draws;
       document.getElementById("games-played-badge").textContent = `${s.gamesPlayed ?? 0} played`;
+      const pRating = document.getElementById("profile-stat-rating");
+      const pWins = document.getElementById("profile-stat-wins");
+      const pLosses = document.getElementById("profile-stat-losses");
+      const pDraws = document.getElementById("profile-stat-draws");
+      if (pRating) pRating.textContent = rating;
+      if (pWins) pWins.textContent = wins;
+      if (pLosses) pLosses.textContent = losses;
+      if (pDraws) pDraws.textContent = draws;
     }
   } catch (err) {
     console.error("[Lobby] Failed to load stats:", err);
@@ -182,11 +206,20 @@ function initMatchmakingSocket() {
 }
 
 function initNameAndVipControls(user) {
-  const card = document.getElementById("name-setup-card");
+  const menuBtn = document.getElementById("btn-profile-menu");
+  const dropdown = document.getElementById("profile-dropdown");
+  const menuProfile = document.getElementById("menu-open-profile");
+  const menuSignOut = document.getElementById("menu-open-signout");
+
+  const profileModal = document.getElementById("profile-modal");
+  const closeProfileBtn = document.getElementById("btn-close-profile-modal");
+  const signoutModal = document.getElementById("signout-modal");
+  const closeSignoutBtn = document.getElementById("btn-close-signout-modal");
+  const cancelSignoutBtn = document.getElementById("btn-cancel-signout");
+  const confirmSignoutBtn = document.getElementById("btn-confirm-signout");
+
   const nameInput = document.getElementById("display-name-input");
   const saveBtn = document.getElementById("btn-save-name");
-  const closeBtn = document.getElementById("btn-close-name-card");
-  const editBtn = document.getElementById("btn-edit-name");
   const nameStatus = document.getElementById("name-save-status");
   const vipBox = document.getElementById("vip-phrase-box");
   const vipInput = document.getElementById("vip-phrase-input");
@@ -195,42 +228,105 @@ function initNameAndVipControls(user) {
   const vipBadge = document.getElementById("vip-crown-badge");
   const userNameEl = document.getElementById("user-name");
 
-  if (!card || !nameInput) return;
-
   const isAmalName = (val) => /\bamal\b/i.test(String(val || "").trim());
   const syncVipBoxVisibility = () => {
-    const shouldShow = !window.__isVip && (isAmalName(nameInput.value) || isAmalName(user.displayName));
+    const curName = nameInput?.value || user.displayName;
+    const shouldShow = !window.__isVip && (isAmalName(curName) || isAmalName(user.displayName));
     vipBox?.classList.toggle("hidden", !shouldShow);
   };
 
-  nameInput.value = user.displayName || "";
+  const setDropdownOpen = (open) => {
+    if (!dropdown || !menuBtn) return;
+    dropdown.classList.toggle("hidden", !open);
+    menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  };
+
+  const openProfileModal = () => {
+    setDropdownOpen(false);
+    signoutModal?.classList.add("hidden");
+    if (nameInput) nameInput.value = window.__currentUser?.displayName || user.displayName || "";
+    nameStatus?.classList.add("hidden");
+    vipStatus?.classList.add("hidden");
+    syncVipBoxVisibility();
+    profileModal?.classList.remove("hidden");
+  };
+
+  const closeProfileModal = () => {
+    localStorage.setItem(`chess_name_confirmed_${user.uid}`, "1");
+    profileModal?.classList.add("hidden");
+  };
+
+  const openSignoutModal = () => {
+    setDropdownOpen(false);
+    profileModal?.classList.add("hidden");
+    signoutModal?.classList.remove("hidden");
+  };
+
+  const closeSignoutModal = () => {
+    signoutModal?.classList.add("hidden");
+  };
+
+  menuBtn?.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const isClosed = dropdown?.classList.contains("hidden");
+    setDropdownOpen(!!isClosed);
+  });
+
+  document.addEventListener("click", (ev) => {
+    if (!dropdown?.classList.contains("hidden") && !ev.target.closest("#user-header")) {
+      setDropdownOpen(false);
+    }
+  });
+
+  window.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") {
+      setDropdownOpen(false);
+      closeProfileModal();
+      closeSignoutModal();
+    }
+  });
+
+  menuProfile?.addEventListener("click", openProfileModal);
+  menuSignOut?.addEventListener("click", openSignoutModal);
+
+  closeProfileBtn?.addEventListener("click", closeProfileModal);
+  profileModal?.addEventListener("click", (ev) => {
+    if (ev.target === profileModal) closeProfileModal();
+  });
+
+  closeSignoutBtn?.addEventListener("click", closeSignoutModal);
+  cancelSignoutBtn?.addEventListener("click", closeSignoutModal);
+  signoutModal?.addEventListener("click", (ev) => {
+    if (ev.target === signoutModal) closeSignoutModal();
+  });
+  confirmSignoutBtn?.addEventListener("click", () => {
+    confirmSignoutBtn.disabled = true;
+    window.signOutUser?.();
+  });
+
+  if (nameInput) {
+    nameInput.value = user.displayName || "";
+    nameInput.addEventListener("input", syncVipBoxVisibility);
+  }
+
   const alreadyConfirmed = localStorage.getItem(`chess_name_confirmed_${user.uid}`) === "1";
   if (!alreadyConfirmed || user.isNewProfile || (!window.__isVip && isAmalName(user.displayName))) {
-    card.classList.remove("hidden");
+    openProfileModal();
   }
-  syncVipBoxVisibility();
-
-  editBtn?.addEventListener("click", () => {
-    card.classList.toggle("hidden");
-    nameInput.value = window.__currentUser?.displayName || user.displayName || "";
-    syncVipBoxVisibility();
-    if (!card.classList.contains("hidden")) nameInput.focus();
-  });
-
-  closeBtn?.addEventListener("click", () => {
-    localStorage.setItem(`chess_name_confirmed_${user.uid}`, "1");
-    card.classList.add("hidden");
-  });
-
-  nameInput.addEventListener("input", syncVipBoxVisibility);
 
   const saveName = async () => {
-    const nextName = nameInput.value.trim();
+    const nextName = nameInput?.value.trim();
     if (!nextName) return;
     saveBtn.disabled = true;
     try {
       const saved = await window.updateDisplayName(nextName);
       if (userNameEl) userNameEl.textContent = saved;
+      const letter = saved[0]?.toUpperCase() || "P";
+      const fb1 = document.getElementById("user-avatar-fallback");
+      const fb2 = document.getElementById("profile-modal-fallback");
+      if (fb1) fb1.textContent = letter;
+      if (fb2) fb2.textContent = letter;
+
       if (nameStatus) {
         nameStatus.textContent = `Saved as "${saved}".`;
         nameStatus.className = "text-[11px] font-medium text-[#81b64c]";
@@ -242,9 +338,7 @@ function initNameAndVipControls(user) {
         socket = null;
         initMatchmakingSocket();
       }
-      if (vipBox?.classList.contains("hidden")) {
-        setTimeout(() => card.classList.add("hidden"), 900);
-      } else {
+      if (!vipBox?.classList.contains("hidden")) {
         vipInput?.focus();
       }
     } catch (err) {
@@ -259,7 +353,7 @@ function initNameAndVipControls(user) {
   };
 
   saveBtn?.addEventListener("click", saveName);
-  nameInput.addEventListener("keydown", (e) => {
+  nameInput?.addEventListener("keydown", (e) => {
     if (e.key === "Enter") saveName();
   });
 
@@ -282,7 +376,6 @@ function initNameAndVipControls(user) {
       }
       setTimeout(() => {
         vipBox?.classList.add("hidden");
-        card.classList.add("hidden");
       }, 1500);
     } catch (err) {
       if (vipStatus) {

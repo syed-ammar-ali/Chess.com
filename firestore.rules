@@ -22,7 +22,7 @@ service cloud.firestore {
     //       - losses: int (required, == 0 on create, >= 0)
     //       - draws: int (required, == 0 on create, >= 0)
     //       - gamesPlayed: int (required, == 0 on create, >= 0)
-    //       - rating: number (required, int == 1200 on create, >= 0)
+    //       - rating: number (required, int == 0 on create, >= 0)
     //
     // Collection: games
     // Document ID: {gameId}
@@ -131,7 +131,7 @@ service cloud.firestore {
         data.stats.draws == 0 &&
         data.stats.gamesPlayed == 0 &&
         data.stats.rating is int &&
-        data.stats.rating == 1200;
+        data.stats.rating == 0;
     }
 
     function isValidUserUpdate() {

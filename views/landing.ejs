@@ -126,7 +126,7 @@
         </div>
 
         <p id="auth-redirect-status" class="text-[#8c929c] text-xs mt-3.5">
-          Google sign-in saves match history and ELO rating.
+          Checking session — stays signed in once logged in.
         </p>
       </div>
     </main>
@@ -184,6 +184,13 @@
           status.textContent = "Signed in. Opening lobby...";
         }
         window.location.href = "/lobby";
+      });
+      window.addEventListener("authSignedOut", () => {
+        const status = document.getElementById("auth-redirect-status");
+        if (status) {
+          status.className = "text-[#8c929c] text-xs mt-3.5";
+          status.textContent = "Sign in once with Google to save history, rating, and profile.";
+        }
       });
       window.addEventListener("authError", (e) => {
         const status = document.getElementById("auth-redirect-status");

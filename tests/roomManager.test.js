@@ -49,9 +49,12 @@ describe("calculateElo", () => {
     assert.equal(res.changeB, 0);
   });
 
-  it("clamps minimum rating at 100", () => {
-    const res = calculateElo(105, 1600, 0);
-    assert.ok(res.newA >= 100);
+  it("clamps minimum rating at 0 and rewards wins from 0 rating", () => {
+    const lossAtZero = calculateElo(5, 5, 0);
+    assert.equal(lossAtZero.newA, 0);
+
+    const winFromZero = calculateElo(0, 900, 1);
+    assert.ok(winFromZero.newA > 25 && winFromZero.changeA > 25);
   });
 });
 

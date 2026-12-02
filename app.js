@@ -5,7 +5,7 @@ const crypto = require("crypto");
 const socket = require("socket.io");
 const http = require("http");
 const path = require("path");
-const { adminAuth, db, hasServiceAccount } = require("./config/firebase-admin");
+const { adminAuth, db, FieldValue, hasServiceAccount } = require("./config/firebase-admin");
 const requireAuth = require("./middleware/requireAuth");
 const { initSocketHandlers } = require("./socket/roomManager");
 const { askGeminiMagnusCoach } = require("./services/magnusCoach");
@@ -106,6 +106,45 @@ app.get("/api/me", requireAuth, (req, res) => {
     vip: req.user.vip === true,
     hasServiceAccount,
   });
+});
+
+app.post("/api/profile/init", requireAuth, async (req, res) => {
+  if (!hasServiceAccount) {
+    return res.status(503).json({ error: "Server Firestore credentials not configured." });
+  }
+  try {
+    const userRef = db.collection("users").doc(req.user.uid);
+    const snap = await userRef.get();
+    const fallbackName = (req.user.name || req.user.email?.split("@")[0] || "Player").slice(0, 100);
+    const email = req.user.email || "";
+    const photoURL = req.user.picture || null;
+
+    if (!snap.exists) {
+      const initialDoc = {
+        uid: req.user.uid,
+        displayName: fallbackName,
+        email,
+        photoURL,
+        createdAt: FieldValue.serverTimestamp(),
+        stats: { wins: 0, losses: 0, draws: 0, gamesPlayed: 0, rating: 0 },
+      };
+      await userRef.set(initialDoc);
+      return res.json({ displayName: fallbackName, isNewProfile: true });
+    }
+
+    const existing = snap.data() || {};
+    const resolvedName =
+      typeof existing.displayName === "string" && existing.displayName.trim()
+        ? existing.displayName.trim()
+        : fallbackName;
+
+    if (existing.email !== email || existing.photoURL !== photoURL) {
+      await userRef.set({ email, photoURL }, { merge: true });
+    }
+    return res.json({ displayName: resolvedName, isNewProfile: false });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || "Could not initialize profile." });
+  }
 });
 
 app.post("/api/vip/verify", requireAuth, vipLimiter, async (req, res) => {

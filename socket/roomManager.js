@@ -24,7 +24,7 @@ function asObj(raw) {
 }
 
 /**
- * Standard ELO calculation (K = 32).
+ * Standard ELO calculation (K = 32), clamped cleanly at 0 minimum.
  * scoreA: 1 = White win, 0.5 = draw, 0 = White loss.
  */
 function calculateElo(ratingA, ratingB, scoreA) {
@@ -32,8 +32,8 @@ function calculateElo(ratingA, ratingB, scoreA) {
   const expectedA = 1 / (1 + Math.pow(10, (ratingB - ratingA) / 400));
   const deltaA = Math.round(K * (scoreA - expectedA));
   return {
-    newA: Math.max(100, ratingA + deltaA),
-    newB: Math.max(100, ratingB - deltaA),
+    newA: Math.max(0, ratingA + deltaA),
+    newB: Math.max(0, ratingB - deltaA),
     changeA: deltaA === 0 ? 0 : deltaA,
     changeB: deltaA === 0 ? 0 : -deltaA,
   };
@@ -122,7 +122,7 @@ class Room {
         uid: null,
         displayName: `Master Ammar (Lv.${this.aiDifficulty})`,
         photoURL: null,
-        rating: 800 + this.aiDifficulty * 85,
+        rating: Math.max(200, Math.round(this.aiDifficulty * 75)),
         socketId: "AI",
       };
     }
@@ -530,85 +530,94 @@ class Room {
       ? Math.max(1, Math.round((now.getTime() - this.startedAt.getTime()) / 1000))
       : 0;
 
-    const isRatedPvP = !!(this.white?.uid && this.black?.uid && !this.isAI);
-    const whiteRating = this.white?.rating ?? 1200;
-    const blackRating = this.black?.rating ?? 1200;
-    const scoreWhite = isDraw ? 0.5 : winnerColor === "w" ? 1 : 0;
-    const eloResult = isRatedPvP
-      ? calculateElo(whiteRating, blackRating, scoreWhite)
-      : { newA: whiteRating, newB: blackRating, changeA: 0, changeB: 0 };
-
-    const gameDoc = {
-      roomId: this.id,
-      playerUids,
-      isAI: this.isAI,
-      white: this._publicPlayer(this.white),
-      black: this._publicPlayer(this.black),
-      moves: this.chess.history(),
-      pgn: this.chess.pgn(),
-      finalFen: this.chess.fen(),
-      opening: this.opening || "Starting Position",
-      result: isDraw ? "draw" : winnerColor === "w" ? "white" : "black",
-      resultReason: reason,
-      timeControlSeconds: this.timeControlSeconds,
-      startedAt: Timestamp.fromDate(this.startedAt || now),
-      endedAt: Timestamp.fromDate(now),
-      durationSeconds,
-      eloChange: {
-        white: eloResult.changeA,
-        black: eloResult.changeB,
-      },
-    };
-
     try {
+      const whiteRef = this.white?.uid ? db.collection("users").doc(this.white.uid) : null;
+      const blackRef = this.black?.uid ? db.collection("users").doc(this.black.uid) : null;
+      const [whiteSnap, blackSnap] = await Promise.all([
+        whiteRef ? whiteRef.get() : Promise.resolve(null),
+        blackRef ? blackRef.get() : Promise.resolve(null),
+      ]);
+
+      const whiteRating = whiteSnap?.exists
+        ? whiteSnap.data()?.stats?.rating ?? this.white?.rating ?? 0
+        : this.white?.rating ?? 0;
+      const blackRating = blackSnap?.exists
+        ? blackSnap.data()?.stats?.rating ?? this.black?.rating ?? 0
+        : this.black?.rating ?? 0;
+
+      if (this.white) this.white.rating = whiteRating;
+      if (this.black) this.black.rating = blackRating;
+
+      const isRatedPvP = !!(this.white?.uid && this.black?.uid && !this.isAI);
+      const isRatedBot = !!(this.isAI && this.white?.uid);
+      const isRated = isRatedPvP || isRatedBot;
+      const scoreWhite = isDraw ? 0.5 : winnerColor === "w" ? 1 : 0;
+      const eloResult = isRated
+        ? calculateElo(whiteRating, blackRating, scoreWhite)
+        : { newA: whiteRating, newB: blackRating, changeA: 0, changeB: 0 };
+
+      const actualWhiteChange = isRated ? eloResult.newA - whiteRating : 0;
+      const actualBlackChange = isRatedPvP ? eloResult.newB - blackRating : 0;
+
+      const gameDoc = {
+        roomId: this.id,
+        playerUids,
+        isAI: this.isAI,
+        white: this._publicPlayer(this.white),
+        black: this._publicPlayer(this.black),
+        moves: this.chess.history(),
+        pgn: this.chess.pgn(),
+        finalFen: this.chess.fen(),
+        opening: this.opening || "Starting Position",
+        result: isDraw ? "draw" : winnerColor === "w" ? "white" : "black",
+        resultReason: reason,
+        timeControlSeconds: this.timeControlSeconds,
+        startedAt: Timestamp.fromDate(this.startedAt || now),
+        endedAt: Timestamp.fromDate(now),
+        durationSeconds,
+        eloChange: {
+          white: actualWhiteChange,
+          black: actualBlackChange,
+        },
+      };
+
       await db.collection("games").doc(this.id).set(gameDoc);
 
-      // Update PvP stats only on real PvP games & existing user profile docs (prevents AI stat farming & shell doc creation)
-      if (!this.isAI) {
-        const batch = db.batch();
-        let hasUserUpdates = false;
+      const batch = db.batch();
+      let hasUserUpdates = false;
 
-        if (this.white?.uid) {
-          const whiteRef = db.collection("users").doc(this.white.uid);
-          const whiteSnap = await whiteRef.get();
-          if (whiteSnap.exists) {
-            const statsUpdate = {
-              gamesPlayed: FieldValue.increment(1),
-              wins: FieldValue.increment(!isDraw && winnerColor === "w" ? 1 : 0),
-              losses: FieldValue.increment(!isDraw && winnerColor === "b" ? 1 : 0),
-              draws: FieldValue.increment(isDraw ? 1 : 0),
-            };
-            if (isRatedPvP) {
-              statsUpdate.rating = eloResult.newA;
-              this.white.rating = eloResult.newA;
-            }
-            batch.set(whiteRef, { stats: statsUpdate }, { merge: true });
-            hasUserUpdates = true;
-          }
+      if (whiteRef && whiteSnap?.exists) {
+        const statsUpdate = {
+          gamesPlayed: FieldValue.increment(1),
+          wins: FieldValue.increment(!isDraw && winnerColor === "w" ? 1 : 0),
+          losses: FieldValue.increment(!isDraw && winnerColor === "b" ? 1 : 0),
+          draws: FieldValue.increment(isDraw ? 1 : 0),
+        };
+        if (isRated) {
+          statsUpdate.rating = eloResult.newA;
+          this.white.rating = eloResult.newA;
         }
+        batch.set(whiteRef, { stats: statsUpdate }, { merge: true });
+        hasUserUpdates = true;
+      }
 
-        if (this.black?.uid) {
-          const blackRef = db.collection("users").doc(this.black.uid);
-          const blackSnap = await blackRef.get();
-          if (blackSnap.exists) {
-            const statsUpdate = {
-              gamesPlayed: FieldValue.increment(1),
-              wins: FieldValue.increment(!isDraw && winnerColor === "b" ? 1 : 0),
-              losses: FieldValue.increment(!isDraw && winnerColor === "w" ? 1 : 0),
-              draws: FieldValue.increment(isDraw ? 1 : 0),
-            };
-            if (isRatedPvP) {
-              statsUpdate.rating = eloResult.newB;
-              this.black.rating = eloResult.newB;
-            }
-            batch.set(blackRef, { stats: statsUpdate }, { merge: true });
-            hasUserUpdates = true;
-          }
+      if (blackRef && blackSnap?.exists && !this.isAI) {
+        const statsUpdate = {
+          gamesPlayed: FieldValue.increment(1),
+          wins: FieldValue.increment(!isDraw && winnerColor === "b" ? 1 : 0),
+          losses: FieldValue.increment(!isDraw && winnerColor === "w" ? 1 : 0),
+          draws: FieldValue.increment(isDraw ? 1 : 0),
+        };
+        if (isRatedPvP) {
+          statsUpdate.rating = eloResult.newB;
+          this.black.rating = eloResult.newB;
         }
+        batch.set(blackRef, { stats: statsUpdate }, { merge: true });
+        hasUserUpdates = true;
+      }
 
-        if (hasUserUpdates) {
-          await batch.commit();
-        }
+      if (hasUserUpdates) {
+        await batch.commit();
       }
       return { saved: true, eloChange: gameDoc.eloChange };
     } catch (err) {
@@ -633,7 +642,7 @@ class Room {
       uid: p.uid || null,
       displayName: p.displayName || "Player",
       photoURL: p.photoURL || null,
-      rating: p.rating ?? 1200,
+      rating: p.rating ?? 0,
     };
   }
 
@@ -686,20 +695,20 @@ function initSocketHandlers(io) {
     if (token) {
       try {
         const decoded = await adminAuth.verifyIdToken(token);
-        let rating = 1200;
+        let rating = 0;
         let profileName = null;
         if (hasServiceAccount) {
           try {
             const snap = await db.collection("users").doc(decoded.uid).get();
             if (snap.exists) {
               const data = snap.data();
-              rating = data?.stats?.rating ?? 1200;
+              rating = data?.stats?.rating ?? 0;
               if (typeof data?.displayName === "string" && data.displayName.trim()) {
                 profileName = data.displayName.trim();
               }
             }
           } catch {
-            rating = 1200;
+            rating = 0;
           }
         }
         socket.user = {
@@ -727,7 +736,7 @@ function initSocketHandlers(io) {
       uid: null,
       displayName: socket.guestName || "Guest",
       photoURL: null,
-      rating: 1200,
+      rating: 0,
       vip: false,
     };
 

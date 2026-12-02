@@ -4,6 +4,10 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
   signInWithRedirect,
+  getRedirectResult,
+  setPersistence,
+  indexedDBLocalPersistence,
+  browserLocalPersistence,
   signOut,
   onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
@@ -26,6 +30,17 @@ const app = initializeApp(window.firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
+// Keep signed-in sessions persisted across tab closes, browser restarts & Home Screen PWA launches
+const persistenceReady = setPersistence(auth, indexedDBLocalPersistence)
+  .catch(() => setPersistence(auth, browserLocalPersistence))
+  .catch(() => {});
+
+getRedirectResult(auth).catch((err) => {
+  if (err && err.code !== "auth/null-user") {
+    window.dispatchEvent(new CustomEvent("authError", { detail: `Login failed: ${err.message}` }));
+  }
+});
+
 window.firebaseAuth = auth;
 window.firebaseDb = db;
 window.firebaseReady = true;
@@ -44,37 +59,30 @@ async function refreshToken(user) {
   return token;
 }
 
-async function syncUserProfile(user) {
+async function syncUserProfile(user, token) {
   const fallbackName = (user.displayName || user.email?.split("@")[0] || "Player").slice(0, 100);
-  const email = user.email;
-  const photoURL = user.photoURL || null;
+  const res = await fetch("/api/profile/init", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  if (res.ok) {
+    return res.json();
+  }
 
+  // Fallback to Firestore client read if server endpoint temporarily unavailable
   const userRef = doc(db, "users", user.uid);
   const snap = await getDoc(userRef);
-
-  if (!snap.exists()) {
-    await setDoc(userRef, {
-      uid: user.uid,
-      displayName: fallbackName,
-      email,
-      photoURL,
-      createdAt: serverTimestamp(),
-      stats: { wins: 0, losses: 0, draws: 0, gamesPlayed: 0, rating: 1200 },
-    });
-    return { displayName: fallbackName, isNewProfile: true };
+  if (snap.exists()) {
+    const existing = snap.data();
+    return {
+      displayName: existing?.displayName?.trim() || fallbackName,
+      isNewProfile: false,
+    };
   }
-
-  const existing = snap.data();
-  const resolvedName =
-    typeof existing.displayName === "string" && existing.displayName.trim()
-      ? existing.displayName.trim()
-      : fallbackName;
-
-  // Never overwrite custom displayName chosen by user on future Google logins
-  if (existing.email !== email || existing.photoURL !== photoURL) {
-    await updateDoc(userRef, { email, photoURL });
-  }
-  return { displayName: resolvedName, isNewProfile: false };
+  return { displayName: fallbackName, isNewProfile: true };
 }
 
 onAuthStateChanged(auth, async (user) => {
@@ -82,10 +90,10 @@ onAuthStateChanged(auth, async (user) => {
     let customName = user.displayName || user.email?.split("@")[0] || "Player";
     let isNewProfile = false;
     try {
-      await refreshToken(user);
+      const token = await refreshToken(user);
       const tokenResult = await user.getIdTokenResult();
       window.__isVip = tokenResult?.claims?.vip === true;
-      const synced = await syncUserProfile(user);
+      const synced = await syncUserProfile(user, token);
       customName = synced.displayName;
       isNewProfile = synced.isNewProfile;
     } catch (err) {
@@ -157,14 +165,15 @@ window.verifyVipPhrase = async (phrase) => {
 };
 
 window.signInWithGoogle = async () => {
+  await persistenceReady;
   const provider = new GoogleAuthProvider();
   provider.addScope("profile");
   provider.addScope("email");
   try {
     const result = await signInWithPopup(auth, provider);
     if (result.user) {
-      await refreshToken(result.user);
-      await syncUserProfile(result.user);
+      const token = await refreshToken(result.user);
+      await syncUserProfile(result.user, token);
       window.location.href = "/lobby";
     }
   } catch (err) {

@@ -57,6 +57,9 @@ describe("Express routes, compiled CSS & security headers", () => {
     const meRes = await fetch(`${baseUrl}/api/me`);
     assert.equal(meRes.status, 401);
 
+    const initRes = await fetch(`${baseUrl}/api/profile/init`, { method: "POST" });
+    assert.equal(initRes.status, 401);
+
     const vipRes = await fetch(`${baseUrl}/api/vip/verify`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

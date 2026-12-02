@@ -51,7 +51,7 @@
   <body class="min-h-[100dvh] antialiased pb-[calc(76px+env(safe-area-inset-bottom,0px))] md:pb-10">
 
     <!-- Top Header -->
-    <header class="border-b border-[#2a2e33] bg-[#181a1d]">
+    <header class="border-b border-[#2a2e33] bg-[#181a1d] relative z-30">
       <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5 min-w-0">
           <div class="w-8 h-8 rounded-md bg-[#202327] border border-[#2a2e33] flex items-center justify-center shrink-0">
@@ -66,29 +66,42 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-2 shrink-0" id="user-header">
-          <img id="user-avatar" src="" alt="Avatar" class="w-8 h-8 rounded-md border border-[#2a2e33] hidden object-cover" />
-          <div class="text-right hidden sm:block" id="user-meta">
-            <div class="flex items-center justify-end gap-1.5">
-              <span id="vip-crown-badge" class="hidden text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#2b2314] border border-[#d4a345]/60 text-[#d4a345]">VIP</span>
-              <div id="user-name" class="font-semibold text-xs text-[#edeae4]"></div>
-            </div>
-            <div id="user-email" class="text-[11px] text-[#8c929c]"></div>
-          </div>
+        <div class="relative shrink-0" id="user-header">
           <button
-            id="btn-edit-name"
+            id="btn-profile-menu"
             type="button"
-            class="min-h-[36px] px-2.5 py-1.5 rounded-md bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] text-xs font-semibold text-[#edeae4] transition cursor-pointer"
-            title="Change board name"
+            aria-haspopup="true"
+            aria-expanded="false"
+            aria-label="Open profile menu"
+            class="w-9 h-9 rounded-full bg-[#202327] border border-[#2a2e33] hover:border-[#81b64c] overflow-hidden flex items-center justify-center cursor-pointer transition focus:outline-none"
           >
-            Name
+            <img id="user-avatar" src="" alt="Profile" class="w-full h-full object-cover hidden" />
+            <span id="user-avatar-fallback" class="text-xs font-bold text-[#edeae4]">A</span>
           </button>
-          <button
-            onclick="signOutUser()"
-            class="min-h-[36px] px-3 py-1.5 rounded-md bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] text-xs font-semibold text-[#edeae4] transition cursor-pointer"
+
+          <!-- Clean 2-Item Avatar Dropdown -->
+          <div
+            id="profile-dropdown"
+            role="menu"
+            class="hidden absolute right-0 mt-2 w-40 rounded-md bg-[#181a1d] border border-[#2a2e33] shadow-2xl py-1 z-50"
           >
-            Sign out
-          </button>
+            <button
+              id="menu-open-profile"
+              type="button"
+              role="menuitem"
+              class="w-full text-left px-3.5 py-2.5 text-xs font-semibold text-[#edeae4] hover:bg-[#202327] cursor-pointer transition"
+            >
+              Profile
+            </button>
+            <button
+              id="menu-open-signout"
+              type="button"
+              role="menuitem"
+              class="w-full text-left px-3.5 py-2.5 text-xs font-semibold text-[#f87171] hover:bg-[#311719]/60 border-t border-[#2a2e33] cursor-pointer transition"
+            >
+              Sign out
+            </button>
+          </div>
         </div>
       </div>
     </header>
@@ -98,42 +111,10 @@
       <!-- Inline Lobby Error / Notice Banner -->
       <div id="lobby-alert" class="hidden bg-[#311719] border border-[#d94f4f]/60 text-[#fca5a5] text-xs font-medium px-3.5 py-2.5 rounded-md"></div>
 
-      <!-- Custom Name & VIP Verification Card (bound to Google account) -->
-      <section id="name-setup-card" class="hidden bg-[#181a1d] border border-[#d4a345]/45 rounded-md p-3.5 space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
-          <div>
-            <h2 class="font-bold text-xs uppercase tracking-wider text-[#d4a345]">Your Board Name</h2>
-            <p class="text-[11px] text-[#8c929c]">Saved to your account for live matches and history.</p>
-          </div>
-          <button type="button" id="btn-close-name-card" class="text-xs text-[#8c929c] hover:text-[#edeae4] px-2 py-1 cursor-pointer">Close</button>
-        </div>
-        <div class="flex gap-2">
-          <input id="display-name-input" type="text" maxlength="40" placeholder="Enter your name..."
-            class="flex-1 min-h-[40px] bg-[#202327] border border-[#2a2e33] rounded-md px-3 text-xs text-[#edeae4] outline-none focus:border-[#d4a345]" />
-          <button type="button" id="btn-save-name" class="min-h-[40px] px-4 rounded-md bg-[#6b993f] hover:bg-[#77a947] text-white text-xs font-bold cursor-pointer transition">
-            Save
-          </button>
-        </div>
-        <p id="name-save-status" class="hidden text-[11px] font-medium"></p>
-
-        <!-- Revealed quietly only if player chooses "Amal" and isn't VIP yet -->
-        <div id="vip-phrase-box" class="hidden pt-2 border-t border-[#2a2e33] space-y-2">
-          <p class="text-[11px] text-[#f7e6bf] font-medium">One quick check — enter your secret phrase to unlock VIP celebrations:</p>
-          <div class="flex gap-2">
-            <input id="vip-phrase-input" type="password" maxlength="120" placeholder="Enter secret phrase..."
-              class="flex-1 min-h-[38px] bg-[#202327] border border-[#d4a345]/40 rounded-md px-3 text-xs text-[#edeae4] outline-none focus:border-[#d4a345]" />
-            <button type="button" id="btn-verify-vip" class="min-h-[38px] px-4 rounded-md bg-[#d4a345] hover:bg-[#dfa942] text-[#111214] text-xs font-bold cursor-pointer transition">
-              Unlock
-            </button>
-          </div>
-          <p id="vip-phrase-status" class="hidden text-[11px] font-medium"></p>
-        </div>
-      </section>
-
       <!-- Flat Hairline Stats Strip -->
       <section class="grid grid-cols-4 bg-[#181a1d] border border-[#2a2e33] rounded-md divide-x divide-[#2a2e33]">
         <div class="py-3 px-2 text-center">
-          <div class="mono-num text-lg sm:text-2xl font-bold text-[#81b64c]" id="stat-rating">1200</div>
+          <div class="mono-num text-lg sm:text-2xl font-bold text-[#81b64c]" id="stat-rating">0</div>
           <div class="text-[10px] sm:text-[11px] text-[#8c929c] uppercase tracking-wider mt-0.5">Rating</div>
         </div>
         <div class="py-3 px-2 text-center">
@@ -307,6 +288,99 @@
         <span>Practice</span>
       </a>
     </nav>
+
+    <!-- Profile Info & Name Modal -->
+    <div id="profile-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+      <div class="w-full max-w-sm bg-[#181a1d] border border-[#2a2e33] rounded-lg p-5 space-y-4 shadow-2xl">
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="profile-modal-title" class="text-sm font-bold text-[#edeae4]">Profile</h2>
+          <button type="button" id="btn-close-profile-modal" class="w-8 h-8 rounded-md bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] flex items-center justify-center text-[#8c929c] hover:text-[#edeae4] cursor-pointer transition" aria-label="Close profile">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-full bg-[#202327] border border-[#2a2e33] overflow-hidden flex items-center justify-center shrink-0">
+            <img id="profile-modal-avatar" src="" alt="Avatar" class="w-full h-full object-cover hidden" />
+            <span id="profile-modal-fallback" class="text-sm font-bold text-[#edeae4]">A</span>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5">
+              <div id="user-name" class="font-bold text-sm text-[#edeae4] truncate">Player</div>
+              <span id="vip-crown-badge" class="hidden text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#2b2314] border border-[#d4a345]/60 text-[#d4a345] shrink-0">VIP</span>
+            </div>
+            <div id="user-email" class="text-xs text-[#8c929c] truncate"></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-4 bg-[#141518] border border-[#2a2e33] rounded-md divide-x divide-[#2a2e33] text-center py-2">
+          <div>
+            <div id="profile-stat-rating" class="mono-num text-sm font-bold text-[#81b64c]">0</div>
+            <div class="text-[10px] text-[#8c929c] uppercase">Rating</div>
+          </div>
+          <div>
+            <div id="profile-stat-wins" class="mono-num text-sm font-bold text-[#edeae4]">0</div>
+            <div class="text-[10px] text-[#8c929c] uppercase">Wins</div>
+          </div>
+          <div>
+            <div id="profile-stat-losses" class="mono-num text-sm font-bold text-[#edeae4]">0</div>
+            <div class="text-[10px] text-[#8c929c] uppercase">Losses</div>
+          </div>
+          <div>
+            <div id="profile-stat-draws" class="mono-num text-sm font-bold text-[#edeae4]">0</div>
+            <div class="text-[10px] text-[#8c929c] uppercase">Draws</div>
+          </div>
+        </div>
+
+        <div class="space-y-2 pt-1 border-t border-[#2a2e33]">
+          <label for="display-name-input" class="text-[10px] font-bold uppercase tracking-wider text-[#8c929c] block">Board Name</label>
+          <div class="flex gap-2">
+            <input id="display-name-input" type="text" maxlength="40" placeholder="Enter your name..."
+              class="flex-1 min-h-[38px] bg-[#202327] border border-[#2a2e33] rounded-md px-3 text-xs text-[#edeae4] outline-none focus:border-[#d4a345]" />
+            <button type="button" id="btn-save-name" class="min-h-[38px] px-4 rounded-md bg-[#6b993f] hover:bg-[#77a947] text-white text-xs font-bold cursor-pointer transition">
+              Save
+            </button>
+          </div>
+          <p id="name-save-status" class="hidden text-[11px] font-medium"></p>
+        </div>
+
+        <!-- Revealed quietly only if player chooses "Amal" and isn't VIP yet -->
+        <div id="vip-phrase-box" class="hidden pt-2 border-t border-[#2a2e33] space-y-2">
+          <p class="text-[11px] text-[#f7e6bf] font-medium">One quick check — enter your secret phrase to unlock VIP celebrations:</p>
+          <div class="flex gap-2">
+            <input id="vip-phrase-input" type="password" maxlength="120" placeholder="Enter secret phrase..."
+              class="flex-1 min-h-[38px] bg-[#202327] border border-[#d4a345]/40 rounded-md px-3 text-xs text-[#edeae4] outline-none focus:border-[#d4a345]" />
+            <button type="button" id="btn-verify-vip" class="min-h-[38px] px-4 rounded-md bg-[#d4a345] hover:bg-[#dfa942] text-[#111214] text-xs font-bold cursor-pointer transition">
+              Unlock
+            </button>
+          </div>
+          <p id="vip-phrase-status" class="hidden text-[11px] font-medium"></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sign Out Confirmation Modal (Same sizing as Profile Modal) -->
+    <div id="signout-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="signout-modal-title">
+      <div class="w-full max-w-sm bg-[#181a1d] border border-[#2a2e33] rounded-lg p-5 space-y-4 shadow-2xl">
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="signout-modal-title" class="text-sm font-bold text-[#edeae4]">Sign out</h2>
+          <button type="button" id="btn-close-signout-modal" class="w-8 h-8 rounded-md bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] flex items-center justify-center text-[#8c929c] hover:text-[#edeae4] cursor-pointer transition" aria-label="Cancel sign out">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <p class="text-xs text-[#8c929c] leading-relaxed">
+          Are you sure you want to sign out of this account? You can sign back in anytime with Google.
+        </p>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button type="button" id="btn-cancel-signout" class="min-h-[40px] rounded-md bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] text-xs font-semibold text-[#edeae4] cursor-pointer transition">
+            Cancel
+          </button>
+          <button type="button" id="btn-confirm-signout" class="min-h-[40px] rounded-md bg-[#d94f4f] hover:bg-[#e15c5c] text-white text-xs font-bold cursor-pointer transition">
+            Sign out
+          </button>
+        </div>
+      </div>
+    </div>
 
     <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
     <script>
