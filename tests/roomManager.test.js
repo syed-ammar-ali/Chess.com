@@ -436,4 +436,70 @@ describe("Security & edge-case guards", () => {
     aiRoom.dispose();
     aiWarmup.dispose();
   });
+
+  it("supports createAIGame with setupKey, hostColor='b', AI White moves, and rematch side swap", async () => {
+    let connHandler = null;
+    const ioEvents = [];
+    const mockIo = {
+      use() {},
+      on(evt, fn) {
+        if (evt === "connection") connHandler = fn;
+      },
+      to(target) {
+        return {
+          emit(event, payload) {
+            ioEvents.push({ target, event, payload });
+          },
+        };
+      },
+      sockets: { sockets: new Map() },
+    };
+    initSocketHandlers(mockIo);
+
+    const handlers = {};
+    const player = createMockSocket("ai-host-1");
+    player.user = { uid: "human-ai-uid", displayName: "Amal", rating: 850 };
+    player.guestName = null;
+    player.on = (e, fn) => { handlers[e] = fn; };
+    connHandler(player);
+
+    handlers.createAIGame({ difficulty: 16, setupKey: "lucena", hostColor: "b" });
+    const matched = player.emitted.find((e) => e.event === "matched");
+    assert.ok(matched?.payload?.roomId);
+
+    const room = rooms.get(matched.payload.roomId);
+    assert.equal(room.isAI, true);
+    assert.equal(room.aiColor, "w");
+    assert.equal(room.white?.socketId, "AI");
+    assert.equal(room.black?.uid, "human-ai-uid");
+    assert.equal(room.opening, "Endgame: Lucena Bridge");
+    assert.ok(room.startFen);
+
+    handlers.joinRoom({ roomId: room.id });
+    assert.ok(player.emitted.some((e) => e.event === "playerRole" && e.payload === "b"));
+    assert.equal(room.state, "playing");
+
+    // White (AI) moves first in Lucena FEN ("4K3/4P1k1/8/8/8/8/3r4/5R2 w - - 0 1")
+    await room.handleMove(player, { from: "f1", to: "f4" }, { asAI: true });
+    assert.equal(room.chess.turn(), "b");
+
+    // Human (Black) responds
+    await room.handleMove(player, { from: "d2", to: "d6" });
+    assert.equal(room.chess.turn(), "w");
+
+    // End game cleanly and rematch -> swaps AI & human sides cleanly
+    room.skipPersistence = true;
+    await room.handleResign(player);
+    assert.equal(room.state, "ended");
+
+    room.handleRematch(player);
+    assert.equal(room.aiColor, "b");
+    assert.equal(room.black?.socketId, "AI");
+    assert.equal(room.white?.uid, "human-ai-uid");
+    assert.ok(ioEvents.some((e) => e.target === player.id && e.event === "playerRole" && e.payload === "w"));
+    assert.ok(ioEvents.some((e) => e.target === room.id && e.event === "gameStart" && e.payload?.aiColor === "b"));
+
+    room.dispose();
+    rooms.delete(room.id);
+  });
 });

@@ -41,7 +41,9 @@ let socket = null;
 
   document.getElementById("btn-vs-ai")?.addEventListener("click", () => {
     const difficulty = Number(document.getElementById("ai-difficulty-select")?.value || 12);
-    socket?.emit("createAIGame", { difficulty });
+    const setupKey = document.getElementById("ai-setup-select")?.value || "standard";
+    const hostColor = document.getElementById("ai-side-select")?.value || "random";
+    socket?.emit("createAIGame", { difficulty, setupKey, hostColor });
   });
 
   document.getElementById("btn-friend")?.addEventListener("click", () => {

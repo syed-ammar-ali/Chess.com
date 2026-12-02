@@ -162,6 +162,34 @@
               <button type="button" data-ai="20" class="seg-btn seg-btn-brass !text-[11px] px-1">Final Boss</button>
             </div>
 
+            <div class="grid grid-cols-3 gap-2">
+              <div class="col-span-2">
+                <label for="ai-setup-select" class="text-[10px] font-bold uppercase tracking-wider text-[#8c929c] block mb-1">Position</label>
+                <select id="ai-setup-select" class="w-full min-h-[36px] bg-[#202327] border border-[#2a2e33] rounded px-2 py-1 text-xs text-[#edeae4] outline-none focus:border-[#d4a345]">
+                  <option value="standard" selected>Standard Start</option>
+                  <option value="surprise">Surprise Opening / Drill</option>
+                  <optgroup label="Openings">
+                    <% Object.entries(chessSetups || {}).filter(([, v]) => v.group === "opening").forEach(([k, v]) => { %>
+                      <option value="<%= k %>"><%= v.label %></option>
+                    <% }) %>
+                  </optgroup>
+                  <optgroup label="Endgame Drills">
+                    <% Object.entries(chessSetups || {}).filter(([, v]) => v.group === "endgame").forEach(([k, v]) => { %>
+                      <option value="<%= k %>"><%= v.label %></option>
+                    <% }) %>
+                  </optgroup>
+                </select>
+              </div>
+              <div>
+                <label for="ai-side-select" class="text-[10px] font-bold uppercase tracking-wider text-[#8c929c] block mb-1">Your Side</label>
+                <select id="ai-side-select" class="w-full min-h-[36px] bg-[#202327] border border-[#2a2e33] rounded px-2 py-1 text-xs text-[#edeae4] outline-none focus:border-[#d4a345]">
+                  <option value="random" selected>Random</option>
+                  <option value="w">White</option>
+                  <option value="b">Black</option>
+                </select>
+              </div>
+            </div>
+
             <button id="btn-vs-ai" class="w-full min-h-[46px] rounded-md bg-[#d4a345] hover:bg-[#dfa942] text-[#111214] font-bold text-sm transition cursor-pointer">
               Challenge Master Ammar
             </button>

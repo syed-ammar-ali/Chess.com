@@ -100,7 +100,8 @@ class Room {
     this.chess = new Chess();
     this.timeControlSeconds = options.timeControlSeconds ?? 600;
     this.isAI = !!options.isAI;
-    this.aiDifficulty = options.aiDifficulty ?? 8;
+    this.aiDifficulty = options.aiDifficulty ?? 12;
+    this.aiColor = this.isAI ? (options.aiColor === "w" ? "w" : "b") : null;
     this.allowGuest = !!options.allowGuest;
     this.skipPersistence = !!options.skipPersistence;
     this.setup = resolveSetup(options.setupKey || "standard");
@@ -124,13 +125,15 @@ class Room {
     this.timer.onTimeout = (color) => this._handleTimeout(color);
 
     if (this.isAI) {
-      this.black = {
+      const botSlot = {
         uid: null,
         displayName: `Master Ammar · ${getBotPersona(this.aiDifficulty).name}`,
         photoURL: null,
         rating: Math.max(200, Math.round(this.aiDifficulty * 75)),
         socketId: "AI",
       };
+      if (this.aiColor === "w") this.white = botSlot;
+      else this.black = botSlot;
     }
   }
 
@@ -252,6 +255,7 @@ class Room {
       white: this._publicPlayer(this.white),
       black: this._publicPlayer(this.black),
       isAI: this.isAI,
+      aiColor: this.aiColor,
       aiDifficulty: this.aiDifficulty,
     });
     this.io.to(this.id).emit("boardState", this.chess.fen());
@@ -264,9 +268,11 @@ class Room {
       return socket.emit("errorMessage", "Game is not in progress.");
     }
 
-    const color = asAI ? "b" : this._colorOf(socket.id);
+    const aiTurnColor = this.aiColor || "b";
+    const color = asAI ? aiTurnColor : this._colorOf(socket.id);
     if (!color) return socket.emit("errorMessage", "Spectators cannot make moves.");
-    if (asAI && (!this.isAI || this.white?.socketId !== socket.id)) {
+    const humanSlot = aiTurnColor === "w" ? this.black : this.white;
+    if (asAI && (!this.isAI || humanSlot?.socketId !== socket.id)) {
       return socket.emit("errorMessage", "Unauthorized AI move.");
     }
     if (this.chess.turn() !== color) {
@@ -382,7 +388,7 @@ class Room {
     if (!color || this.state !== "ended") return;
 
     if (this.isAI) {
-      this._resetForRematch(false);
+      this._resetForRematch(true);
       return;
     }
 
@@ -414,6 +420,9 @@ class Room {
       const prevWhite = this.white;
       this.white = this.black;
       this.black = prevWhite;
+      if (this.isAI) {
+        this.aiColor = this.aiColor === "w" ? "b" : "w";
+      }
     }
 
     this.timer.pause();
@@ -421,7 +430,9 @@ class Room {
     this.timer.onTimeout = (c) => this._handleTimeout(c);
 
     if (swapColors) {
-      if (this.white?.socketId) this.io.to(this.white.socketId).emit("playerRole", "w");
+      if (this.white?.socketId && this.white.socketId !== "AI") {
+        this.io.to(this.white.socketId).emit("playerRole", "w");
+      }
       if (this.black?.socketId && this.black.socketId !== "AI") {
         this.io.to(this.black.socketId).emit("playerRole", "b");
       }
@@ -450,8 +461,10 @@ class Room {
     this._clearCleanup();
     if (this.id === "practice-arena") return;
     this.cleanupTimer = setTimeout(() => {
-      const hasWhite = this._isSocketConnected(this.white?.socketId);
-      const hasBlack = this.isAI ? false : this._isSocketConnected(this.black?.socketId);
+      const hasWhite =
+        this.isAI && this.aiColor === "w" ? false : this._isSocketConnected(this.white?.socketId);
+      const hasBlack =
+        this.isAI && this.aiColor !== "w" ? false : this._isSocketConnected(this.black?.socketId);
       if (!hasWhite && !hasBlack && this.state !== "playing") {
         this.dispose();
         rooms.delete(this.id);
@@ -555,15 +568,17 @@ class Room {
       if (this.black) this.black.rating = blackRating;
 
       const isRatedPvP = !!(this.white?.uid && this.black?.uid && !this.isAI);
-      const isRatedBot = !!(this.isAI && this.white?.uid);
+      const isRatedBot = !!(this.isAI && (this.white?.uid || this.black?.uid));
       const isRated = isRatedPvP || isRatedBot;
       const scoreWhite = isDraw ? 0.5 : winnerColor === "w" ? 1 : 0;
       const eloResult = isRated
         ? calculateElo(whiteRating, blackRating, scoreWhite)
         : { newA: whiteRating, newB: blackRating, changeA: 0, changeB: 0 };
 
-      const actualWhiteChange = isRated ? eloResult.newA - whiteRating : 0;
-      const actualBlackChange = isRatedPvP ? eloResult.newB - blackRating : 0;
+      const actualWhiteChange =
+        isRated && (isRatedPvP || this.aiColor !== "w") ? eloResult.newA - whiteRating : 0;
+      const actualBlackChange =
+        isRated && (isRatedPvP || this.aiColor === "w") ? eloResult.newB - blackRating : 0;
 
       const gameDoc = {
         roomId: this.id,
@@ -592,7 +607,7 @@ class Room {
       const batch = db.batch();
       let hasUserUpdates = false;
 
-      if (whiteRef && whiteSnap?.exists) {
+      if (whiteRef && whiteSnap?.exists && !(this.isAI && this.aiColor === "w")) {
         const statsUpdate = {
           gamesPlayed: FieldValue.increment(1),
           wins: FieldValue.increment(!isDraw && winnerColor === "w" ? 1 : 0),
@@ -607,14 +622,14 @@ class Room {
         hasUserUpdates = true;
       }
 
-      if (blackRef && blackSnap?.exists && !this.isAI) {
+      if (blackRef && blackSnap?.exists && !(this.isAI && this.aiColor !== "w")) {
         const statsUpdate = {
           gamesPlayed: FieldValue.increment(1),
           wins: FieldValue.increment(!isDraw && winnerColor === "b" ? 1 : 0),
           losses: FieldValue.increment(!isDraw && winnerColor === "w" ? 1 : 0),
           draws: FieldValue.increment(isDraw ? 1 : 0),
         };
-        if (isRatedPvP) {
+        if (isRated) {
           statsUpdate.rating = eloResult.newB;
           this.black.rating = eloResult.newB;
         }
@@ -669,6 +684,7 @@ class Room {
       isAI: this.isAI,
       allowGuest: this.allowGuest,
       aiDifficulty: this.aiDifficulty,
+      aiColor: this.aiColor,
       opening: this.opening,
       timeControlSeconds: this.timeControlSeconds,
     };
@@ -821,15 +837,20 @@ function initSocketHandlers(io) {
       if (!socket.user?.uid) {
         return socket.emit("errorMessage", "Please sign in with Google to start a rated AI room.");
       }
-      const { difficulty = 8 } = asObj(raw);
+      const { difficulty = 8, setupKey = "standard", hostColor = "random" } = asObj(raw);
       const diff = Math.min(20, Math.max(1, Number(difficulty) || 8));
+      const resolvedHostColor =
+        hostColor === "w" || hostColor === "b" ? hostColor : Math.random() < 0.5 ? "w" : "b";
+      const aiColor = resolvedHostColor === "w" ? "b" : "w";
       const room = new Room(uuid(), io, {
         timeControlSeconds: 0,
         isAI: true,
         aiDifficulty: diff,
+        aiColor,
+        setupKey: typeof setupKey === "string" ? setupKey : "standard",
       });
       rooms.set(room.id, room);
-      room.reserveSlot(userPayload);
+      room.reserveSlot(userPayload, resolvedHostColor);
       room._scheduleCleanup(5 * 60_000);
       socket.emit("matched", { roomId: room.id });
     });

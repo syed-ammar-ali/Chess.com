@@ -39,6 +39,9 @@ const moveHistoryBody = document.getElementById("move-history-body");
 const moveHistoryContainer = document.getElementById("move-history-container");
 const emptyHistory = document.getElementById("empty-history");
 const moveCount = document.getElementById("move-count");
+const btnPlyPrev = document.getElementById("btn-ply-prev");
+const btnPlyNext = document.getElementById("btn-ply-next");
+const btnPlyLive = document.getElementById("btn-ply-live");
 const btnFlip = document.getElementById("btn-flip");
 const btnReset = document.getElementById("btn-reset");
 const btnResign = document.getElementById("btn-resign");
@@ -95,6 +98,7 @@ let pieceElements = [];
 let latestMeta = null;
 let localAIMode = false;
 let onlineRoleBackup = null;
+let viewPly = null; // null = live position; integer = historical ply being inspected
 
 // Stockfish AI & Magnus Coach state
 let stockfishWorker = null;
@@ -363,7 +367,8 @@ function runStockfishSearch(fen, { depth = 10, multipv = 1 } = {}) {
 }
 
 function schedulePreHumanEval() {
-  const myTurn = localAIMode ? playerRole || "w" : "w";
+  const aiColor = latestMeta?.aiColor || "b";
+  const myTurn = localAIMode ? playerRole || "w" : aiColor === "w" ? "b" : "w";
   if ((!localAIMode && !latestMeta?.isAI) || chess.turn() !== myTurn || chess.isGameOver()) return;
   const fen = chess.fen();
   preHumanEvalPromise = runStockfishSearch(fen, { depth: 10, multipv: 1 }).then((res) => {
@@ -596,10 +601,11 @@ async function handleMagnusAITurn(fenBeforeHuman, humanMoveResult) {
 
 async function maybeTriggerAIMove() {
   if (localAIMode) return; // Handled by handleMagnusAITurn
+  const aiColor = latestMeta?.aiColor || "b";
   if (
     !latestMeta?.isAI ||
     latestMeta?.state !== "playing" ||
-    chess.turn() !== "b" ||
+    chess.turn() !== aiColor ||
     chess.isGameOver() ||
     aiThinking
   ) {
@@ -611,7 +617,7 @@ async function maybeTriggerAIMove() {
     const fen = chess.fen();
     const depth = Math.min(18, Math.max(4, latestMeta.aiDifficulty || 12));
     const postSearch = await runStockfishSearch(fen, { depth, multipv: 3 });
-    if (epoch !== gameEpoch || latestMeta?.state !== "playing" || chess.turn() !== "b") return;
+    if (epoch !== gameEpoch || latestMeta?.state !== "playing" || chess.turn() !== aiColor) return;
 
     // Grade student's move & deliver coaching in room AI matches too
     if (lastRoomHumanTurn && magnusCoachCard) {
@@ -639,9 +645,9 @@ async function maybeTriggerAIMove() {
         const humanSan = lastRoomHumanTurn.result?.san;
         lastRoomHumanTurn = null;
 
-        if (chosen && latestMeta?.state === "playing" && chess.turn() === "b") {
+        if (chosen && latestMeta?.state === "playing" && chess.turn() === aiColor) {
           await new Promise((r) => setTimeout(r, 240));
-          if (epoch !== gameEpoch || latestMeta?.state !== "playing" || chess.turn() !== "b") return;
+          if (epoch !== gameEpoch || latestMeta?.state !== "playing" || chess.turn() !== aiColor) return;
           socket?.emit("aiMove", chosen);
         }
         fetchCoachComment({
@@ -660,9 +666,9 @@ async function maybeTriggerAIMove() {
 
     const bookMove = pickMagnusBookMove(fen);
     const chosen = bookMove || selectMagnusMove(fen, postSearch.candidates);
-    if (chosen && latestMeta?.state === "playing" && chess.turn() === "b") {
+    if (chosen && latestMeta?.state === "playing" && chess.turn() === aiColor) {
       await new Promise((r) => setTimeout(r, 240));
-      if (epoch !== gameEpoch || latestMeta?.state !== "playing" || chess.turn() !== "b") return;
+      if (epoch !== gameEpoch || latestMeta?.state !== "playing" || chess.turn() !== aiColor) return;
       socket?.emit("aiMove", chosen);
     }
   } finally {
@@ -838,6 +844,7 @@ function getSquareAtClientPoint(clientX, clientY) {
 function attachPiecePointerDrag(el) {
   el.addEventListener("pointerdown", (downEvt) => {
     if (downEvt.pointerType === "mouse" && downEvt.button !== 0) return;
+    if (isViewingHistoryActive()) return;
     const fromSquare = el.dataset.square;
     const isMyPiece = playerRole && playerRole === el.dataset.color && !chess.isGameOver();
     if (!isMyPiece || !fromSquare) return;
@@ -1021,6 +1028,91 @@ const updateBoardSquares = () => {
   });
 };
 
+const getStartFenForReplay = () => (localAIMode ? practiceStartFen : latestMeta?.startFen || null);
+
+const isViewingHistoryActive = () =>
+  viewPly !== null && viewPly < chess.history().length;
+
+const getDisplayPosition = () => {
+  const fullHistory = chess.history({ verbose: true });
+  const totalPlies = fullHistory.length;
+  if (viewPly === null || viewPly >= totalPlies) {
+    return {
+      isViewingHistory: false,
+      ply: totalPlies,
+      totalPlies,
+      boardChess: chess,
+      highlightMove: lastMove,
+    };
+  }
+  const targetPly = Math.max(0, viewPly);
+  const startFen = getStartFenForReplay();
+  const replay = startFen ? new Chess(startFen) : new Chess();
+  let replayLastMove = null;
+  for (let i = 0; i < targetPly; i++) {
+    const m = replay.move(fullHistory[i].san);
+    if (m) replayLastMove = { from: m.from, to: m.to };
+  }
+  return {
+    isViewingHistory: true,
+    ply: targetPly,
+    totalPlies,
+    boardChess: replay,
+    highlightMove: replayLastMove,
+  };
+};
+
+function syncMoveHistoryUI() {
+  const { isViewingHistory, ply, totalPlies } = getDisplayPosition();
+  if (moveCount) {
+    moveCount.textContent = isViewingHistory
+      ? `${ply}/${totalPlies}`
+      : `${totalPlies} ${totalPlies === 1 ? "move" : "moves"}`;
+  }
+  if (btnPlyPrev) btnPlyPrev.disabled = totalPlies === 0 || ply <= 0;
+  if (btnPlyNext) btnPlyNext.disabled = !isViewingHistory;
+  if (btnPlyLive) {
+    btnPlyLive.disabled = !isViewingHistory;
+    btnPlyLive.classList.toggle("bg-[#d4a345]", isViewingHistory);
+    btnPlyLive.classList.toggle("text-[#111214]", isViewingHistory);
+    btnPlyLive.classList.toggle("bg-[#202327]", !isViewingHistory);
+    btnPlyLive.classList.toggle("text-[#8c929c]", !isViewingHistory);
+  }
+  if (moveHistoryBody) {
+    const activeTarget = totalPlies > 0 ? String(ply) : null;
+    moveHistoryBody.querySelectorAll("[data-ply]").forEach((cell) => {
+      const isActive = activeTarget !== null && cell.dataset.ply === activeTarget;
+      cell.classList.toggle("bg-[#d4a345]/25", isActive);
+      cell.classList.toggle("text-[#f7e6bf]", isActive);
+    });
+  }
+}
+
+function setViewPly(ply) {
+  const totalPlies = chess.history().length;
+  if (ply === null || ply >= totalPlies) {
+    viewPly = null;
+  } else {
+    viewPly = Math.max(0, ply);
+  }
+  clearSelection();
+  renderBoard();
+}
+
+function stepHistory(delta) {
+  const totalPlies = chess.history().length;
+  if (totalPlies === 0) return;
+  const current = viewPly === null || viewPly >= totalPlies ? totalPlies : viewPly;
+  const next = current + delta;
+  if (next >= totalPlies) {
+    setViewPly(null);
+  } else if (next <= 0) {
+    setViewPly(0);
+  } else {
+    setViewPly(next);
+  }
+}
+
 const renderBoard = (moveResult = null) => {
   if (!isBoardInitialized) {
     initBoard();
@@ -1029,11 +1121,12 @@ const renderBoard = (moveResult = null) => {
 
   updateBoardSquares();
 
-  const board = chess.board();
+  const { isViewingHistory, boardChess, highlightMove } = getDisplayPosition();
+  const board = boardChess.board();
 
   let checkKingSquare = null;
-  if (chess.isCheck()) {
-    const checkedTurn = chess.turn();
+  if (boardChess.isCheck()) {
+    const checkedTurn = boardChess.turn();
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         const p = board[r][c];
@@ -1057,22 +1150,22 @@ const renderBoard = (moveResult = null) => {
       "premove-to"
     );
 
-    if (lastMove && (lastMove.from === squareNotation || lastMove.to === squareNotation)) {
+    if (highlightMove && (highlightMove.from === squareNotation || highlightMove.to === squareNotation)) {
       sq.classList.add("last-move");
     }
-    if (queuedPremove?.from === squareNotation) {
+    if (!isViewingHistory && queuedPremove?.from === squareNotation) {
       sq.classList.add("premove-from");
     }
-    if (queuedPremove?.to === squareNotation) {
+    if (!isViewingHistory && queuedPremove?.to === squareNotation) {
       sq.classList.add("premove-to");
     }
-    if (coachHighlightSquares?.from === squareNotation) {
+    if (!isViewingHistory && coachHighlightSquares?.from === squareNotation) {
       sq.classList.add("best-move-from");
     }
-    if (coachHighlightSquares?.to === squareNotation) {
+    if (!isViewingHistory && coachHighlightSquares?.to === squareNotation) {
       sq.classList.add("best-move-to");
     }
-    if (selectedSquare === squareNotation || premoveSourceSquare === squareNotation) {
+    if (!isViewingHistory && (selectedSquare === squareNotation || premoveSourceSquare === squareNotation)) {
       sq.classList.add("selected");
     }
     if (checkKingSquare === squareNotation) {
@@ -1081,9 +1174,9 @@ const renderBoard = (moveResult = null) => {
 
     sq.querySelector(".move-hint")?.remove();
 
-    const legalMove = legalMoves.find((m) => m.to === squareNotation);
+    const legalMove = !isViewingHistory && legalMoves.find((m) => m.to === squareNotation);
     if (legalMove) {
-      const isCapture = !!legalMove.captured || !!chess.get(squareNotation);
+      const isCapture = !!legalMove.captured || !!boardChess.get(squareNotation);
       const hintIndicator = document.createElement("div");
       hintIndicator.className = isCapture ? "capture-indicator move-hint" : "move-indicator move-hint";
       sq.appendChild(hintIndicator);
@@ -1181,13 +1274,13 @@ const renderBoard = (moveResult = null) => {
     }
   });
 
-  if (moveResult?.captured) {
+  if (!isViewingHistory && moveResult?.captured) {
     const capturedSquare = moveResult.flags?.includes("e")
       ? `${moveResult.to[0]}${moveResult.from[1]}`
       : moveResult.to;
     spawnCaptureStrike(capturedSquare);
   }
-  if (moveResult?.to) {
+  if (!isViewingHistory && moveResult?.to) {
     spawnTileImpact(moveResult.to, !!moveResult.captured);
   }
 
@@ -1268,7 +1361,7 @@ const renderBoard = (moveResult = null) => {
       }
     }
 
-    const canMove = playerRole === np.color && chess.turn() === playerRole;
+    const canMove = !isViewingHistory && playerRole === np.color && chess.turn() === playerRole;
     np.element.classList.toggle("draggable", canMove);
     np.element.draggable = false;
     np.element.style.opacity = "1";
@@ -1276,7 +1369,8 @@ const renderBoard = (moveResult = null) => {
     pieceElements.push(np.element);
   });
 
-  updateCapturedPieces();
+  updateCapturedPieces(boardChess);
+  syncMoveHistoryUI();
 };
 
 function setPremove(from, to) {
@@ -1327,6 +1421,10 @@ function tryExecutePremove() {
 }
 
 const handleSquareClick = (squareNotation) => {
+  if (isViewingHistoryActive()) {
+    showToast("Viewing move history — tap Live to resume.", "info");
+    return;
+  }
   if (!playerRole) return;
 
   // Queue or cancel premove when waiting for opponent's move
@@ -1457,7 +1555,8 @@ const sendMove = (move) => {
     }
     return;
   }
-  if (latestMeta?.isAI && chess.turn() === "w") {
+  const aiColor = latestMeta?.aiColor || "b";
+  if (latestMeta?.isAI && chess.turn() !== aiColor) {
     const fenBefore = chess.fen();
     let preview = null;
     try {
@@ -1484,6 +1583,7 @@ function applyMoveLocally(move, { emitGameOver = false } = {}) {
     return null;
   }
 
+  viewPly = null;
   lastMove = move;
   drawBanner?.classList.add("hidden");
 
@@ -1543,13 +1643,13 @@ function applyMoveLocally(move, { emitGameOver = false } = {}) {
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 
-const updateCapturedPieces = () => {
+const updateCapturedPieces = (boardChess = chess) => {
   const fullSet = {
     w: { p: 8, r: 2, n: 2, b: 2, q: 1 },
     b: { p: 8, r: 2, n: 2, b: 2, q: 1 },
   };
 
-  const currentBoard = chess.board();
+  const currentBoard = boardChess.board();
   const remaining = {
     w: { p: 0, r: 0, n: 0, b: 0, q: 0 },
     b: { p: 0, r: 0, n: 0, b: 0, q: 0 },
@@ -1679,11 +1779,12 @@ const recordMoveHistory = (moveObj) => {
     tdNum.textContent = `${moveNum}.`;
 
     const tdWhite = document.createElement("td");
-    tdWhite.className = "font-semibold text-[#edeae4] py-1 sm:py-1.5";
+    tdWhite.className = "move-cell cursor-pointer rounded px-1 font-semibold text-[#edeae4] py-1 sm:py-1.5 transition hover:bg-[#2a2e33]";
+    tdWhite.dataset.ply = String(history.length);
     tdWhite.textContent = lastMoveSan;
 
     const tdBlack = document.createElement("td");
-    tdBlack.className = "text-[#8c929c] py-1 sm:py-1.5";
+    tdBlack.className = "text-[#8c929c] py-1 sm:py-1.5 px-1";
     tdBlack.dataset.emptyBlack = "1";
     tdBlack.textContent = "...";
 
@@ -1693,8 +1794,9 @@ const recordMoveHistory = (moveObj) => {
     const openBlackCell = lastRow?.querySelector("[data-empty-black='1']");
     if (openBlackCell) {
       delete openBlackCell.dataset.emptyBlack;
+      openBlackCell.dataset.ply = String(history.length);
       openBlackCell.textContent = lastMoveSan;
-      openBlackCell.className = "font-semibold text-[#edeae4] py-1 sm:py-1.5";
+      openBlackCell.className = "move-cell cursor-pointer rounded px-1 font-semibold text-[#edeae4] py-1 sm:py-1.5 transition hover:bg-[#2a2e33]";
     } else {
       const moveNum = moveHistoryBody.children.length + 1;
       const tr = document.createElement("tr");
@@ -1705,11 +1807,12 @@ const recordMoveHistory = (moveObj) => {
       tdNum.textContent = `${moveNum}.`;
 
       const tdWhite = document.createElement("td");
-      tdWhite.className = "text-[#8c929c] py-1 sm:py-1.5";
+      tdWhite.className = "text-[#8c929c] py-1 sm:py-1.5 px-1";
       tdWhite.textContent = "...";
 
       const tdBlack = document.createElement("td");
-      tdBlack.className = "font-semibold text-[#edeae4] py-1 sm:py-1.5";
+      tdBlack.className = "move-cell cursor-pointer rounded px-1 font-semibold text-[#edeae4] py-1 sm:py-1.5 transition hover:bg-[#2a2e33]";
+      tdBlack.dataset.ply = String(history.length);
       tdBlack.textContent = lastMoveSan;
 
       tr.append(tdNum, tdWhite, tdBlack);
@@ -1717,14 +1820,15 @@ const recordMoveHistory = (moveObj) => {
     }
   }
 
-  moveCount.textContent = `${history.length} ${history.length === 1 ? "move" : "moves"}`;
+  syncMoveHistoryUI();
   moveHistoryContainer.scrollTop = moveHistoryContainer.scrollHeight;
 };
 
 const resetMoveHistory = () => {
+  viewPly = null;
   moveHistoryBody.innerHTML = "";
   emptyHistory.style.display = "block";
-  moveCount.textContent = "0 moves";
+  syncMoveHistoryUI();
 };
 
 function syncMovesFromServer(meta) {
@@ -1735,6 +1839,7 @@ function syncMovesFromServer(meta) {
     localHistory.every((m, idx) => m === meta.moves[idx]);
   if (inSync && chess.fen() === meta.fen) return;
 
+  viewPly = null;
   if (meta.startFen) chess.load(meta.startFen);
   else chess.reset();
   resetMoveHistory();
@@ -1908,6 +2013,9 @@ function attachSocketListeners() {
   socket.on("gameStart", (info) => {
     if (localAIMode) return;
     if (info?.isAI) {
+      if (info.aiColor) {
+        latestMeta = { ...(latestMeta || {}), isAI: true, aiDifficulty: info.aiDifficulty, aiColor: info.aiColor };
+      }
       initStockfish(info.aiDifficulty);
       showToast(`Match started vs Master Ammar · ${getBotMoodName(info.aiDifficulty)}`, "success");
     } else {
@@ -2036,12 +2144,24 @@ function attachSocketListeners() {
       drawBanner?.classList.add("hidden");
       showToast(status.message, "info");
       lastMove = null;
+      viewPly = null;
       aiThinking = false;
+      preHumanEval = null;
+      preHumanEvalPromise = null;
+      lastRoomHumanTurn = null;
+      coachHighlightSquares = null;
+      accuracySamples = [];
+      coachMoveBadge?.classList.add("hidden");
+      document.getElementById("mobile-coach-badge")?.classList.add("hidden");
+      if (coachAccuracyBadge) coachAccuracyBadge.textContent = "Acc: --";
+      const mobileAccReset = document.getElementById("mobile-coach-acc");
+      if (mobileAccReset) mobileAccReset.textContent = "--";
       queuedPremove = null;
       premoveSourceSquare = null;
       clearSelection();
       resetMoveHistory();
-      chess.reset();
+      if (latestMeta?.startFen) chess.load(latestMeta.startFen);
+      else chess.reset();
       renderBoard();
       updateGameUI();
     } else if (status.type === "disconnect") {
@@ -2459,18 +2579,42 @@ boardThemeSelect?.addEventListener("change", (e) => applyBoardTheme(e.target.val
 pieceSetSelect?.addEventListener("change", (e) => applyPieceSet(e.target.value));
 animSpeedSelect?.addEventListener("change", (e) => applyAnimSpeed(e.target.value));
 
-// Keyboard shortcuts (F: flip board, M: mute sound, Escape: clear selection)
+moveHistoryBody?.addEventListener("click", (e) => {
+  const cell = e.target.closest("[data-ply]");
+  if (!cell) return;
+  const ply = Number(cell.dataset.ply);
+  if (!Number.isFinite(ply)) return;
+  setViewPly(ply);
+});
+
+btnPlyPrev?.addEventListener("click", () => stepHistory(-1));
+btnPlyNext?.addEventListener("click", () => stepHistory(1));
+btnPlyLive?.addEventListener("click", () => setViewPly(null));
+
+// Keyboard shortcuts (F: flip board, M: mute sound, Escape: clear selection/live, Arrows: scrub history)
 window.addEventListener("keydown", (e) => {
   const tag = document.activeElement?.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 
-  if (e.key === "f" || e.key === "F") {
+  if (e.key === "ArrowLeft") {
+    if (chess.history().length > 0) {
+      e.preventDefault();
+      stepHistory(-1);
+    }
+  } else if (e.key === "ArrowRight") {
+    if (chess.history().length > 0) {
+      e.preventDefault();
+      stepHistory(1);
+    }
+  } else if (e.key === "f" || e.key === "F") {
     btnFlip?.click();
   } else if (e.key === "m" || e.key === "M") {
     btnSoundToggle?.click();
   } else if (e.key === "Escape") {
     if (pendingPromotion) {
       cancelPromotionModal();
+    } else if (isViewingHistoryActive()) {
+      setViewPly(null);
     } else {
       queuedPremove = null;
       premoveSourceSquare = null;
