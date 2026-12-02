@@ -161,6 +161,16 @@ function getCoachCopy() {
   return COACH_UI_COPY[coachLanguage] || COACH_UI_COPY.en;
 }
 
+function getBotMoodName(difficulty = 12) {
+  const skill = Number(difficulty) || 12;
+  if (skill <= 6) return "Warmup";
+  if (skill <= 13) return "Trickster";
+  if (skill <= 17) return "Fierce";
+  return "Final Boss";
+}
+
+let autoInviteHandledForRoom = null;
+
 const VALID_PIECE_SETS = ["cburnett", "merida", "alpha", "maestro"];
 const VALID_THEMES = ["classic", "walnut", "rosewood", "emerald", "ice", "midnight"];
 const ANIM_SPEEDS = { turbo: 95, snappy: 185, smooth: 280 };
@@ -1827,6 +1837,13 @@ const updateGameUI = (meta) => {
     const showInvite = !!(window.roomId && latestMeta?.state === "waiting" && !latestMeta?.isAI);
     inviteBanner.classList.toggle("hidden", !showInvite);
     document.getElementById("mobile-invite-strip")?.classList.toggle("hidden", !showInvite);
+    if (showInvite && autoInviteHandledForRoom !== window.roomId) {
+      autoInviteHandledForRoom = window.roomId;
+      navigator.clipboard
+        ?.writeText(window.location.href)
+        .then(() => showToast(`Room ${window.roomId} ready — invite link copied!`, "success"))
+        .catch(() => showToast(`Room ${window.roomId} created — share code or Copy Link.`, "info"));
+    }
   }
 
   updatePlayerCards();
@@ -1892,7 +1909,7 @@ function attachSocketListeners() {
     if (localAIMode) return;
     if (info?.isAI) {
       initStockfish(info.aiDifficulty);
-      showToast(`Match started vs Master Ammar (Lv.${info.aiDifficulty})`, "success");
+      showToast(`Match started vs Master Ammar · ${getBotMoodName(info.aiDifficulty)}`, "success");
     } else {
       showToast("Both players connected — match started!", "success");
     }
@@ -2086,14 +2103,15 @@ function startLocalAIMatch() {
     practiceBasePly = chess.history().length;
   }
 
+  const botDisplayName = `Master Ammar · ${getBotMoodName(skillVal)}`;
   latestMeta = {
     isAI: true,
     aiDifficulty: skillVal,
     state: "playing",
     whiteConnected: true,
     blackConnected: true,
-    white: { displayName: playerRole === "w" ? "You" : "Master Ammar" },
-    black: { displayName: playerRole === "b" ? "You" : "Master Ammar" },
+    white: { displayName: playerRole === "w" ? "You" : botDisplayName },
+    black: { displayName: playerRole === "b" ? "You" : botDisplayName },
     opening: setupKey !== "standard" ? setup.label : null,
     timeControlSeconds: 0,
   };
@@ -2124,7 +2142,7 @@ function startLocalAIMatch() {
     schedulePreHumanEval();
     showToast(
       setupKey === "standard"
-        ? `Master Ammar (Lv.${skillVal}) active. Your move as ${playerRole === "w" ? "White" : "Black"}.`
+        ? `Master Ammar (${getBotMoodName(skillVal)}) active. Your move as ${playerRole === "w" ? "White" : "Black"}.`
         : `${setup.label} · Your move as ${playerRole === "w" ? "White" : "Black"}.`,
       "success"
     );
@@ -2219,9 +2237,15 @@ practiceSideSelect?.addEventListener("change", () => {
 
 practiceSkillSelect?.addEventListener("change", () => {
   const skillVal = Number(practiceSkillSelect.value) || 20;
-  if (latestMeta) latestMeta.aiDifficulty = skillVal;
+  if (latestMeta) {
+    latestMeta.aiDifficulty = skillVal;
+    const botName = `Master Ammar · ${getBotMoodName(skillVal)}`;
+    if (latestMeta.white && latestMeta.white.displayName !== "You") latestMeta.white.displayName = botName;
+    if (latestMeta.black && latestMeta.black.displayName !== "You") latestMeta.black.displayName = botName;
+    updatePlayerCards();
+  }
   initStockfish(skillVal);
-  showToast(`Bot level set to Lv.${skillVal}.`, "info");
+  showToast(`Ammar mode: ${getBotMoodName(skillVal)}.`, "info");
 });
 
 btnSurpriseSetup?.addEventListener("click", () => {

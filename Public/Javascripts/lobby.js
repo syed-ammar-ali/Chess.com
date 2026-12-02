@@ -151,7 +151,13 @@ function initMatchmakingSocket() {
     }
   });
 
-  socket.on("roomCreated", ({ roomId }) => {
+  socket.on("roomCreated", async ({ roomId }) => {
+    const inviteUrl = `${window.location.origin}/game/${roomId}`;
+    try {
+      await navigator.clipboard?.writeText(inviteUrl);
+    } catch {
+      // Clipboard may require direct gesture on some mobile browsers; /game/:roomId handles backup copy
+    }
     window.location.href = `/game/${roomId}`;
   });
 

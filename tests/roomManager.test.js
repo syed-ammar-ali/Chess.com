@@ -420,5 +420,20 @@ describe("Security & edge-case guards", () => {
 
     createdRoom.dispose();
     rooms.delete(code);
+
+    // Named AI personas & unique random code check
+    host.emitHandler("createRoom", { timeControl: 600 });
+    const created2 = host.emitted.filter((e) => e.event === "roomCreated").map((e) => e.payload.roomId);
+    assert.equal(created2.length, 2);
+    assert.notEqual(created2[0], created2[1]);
+    rooms.get(created2[1])?.dispose();
+    rooms.delete(created2[1]);
+
+    const aiRoom = new Room("ai-named", mockIo, { isAI: true, aiDifficulty: 20 });
+    assert.equal(aiRoom.black.displayName, "Master Ammar · Final Boss");
+    const aiWarmup = new Room("ai-warm", mockIo, { isAI: true, aiDifficulty: 4 });
+    assert.equal(aiWarmup.black.displayName, "Master Ammar · Warmup");
+    aiRoom.dispose();
+    aiWarmup.dispose();
   });
 });

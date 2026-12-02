@@ -77,4 +77,12 @@ function resolveSetup(setupKey = "standard") {
   return { key, ...CHESS_SETUPS[key] };
 }
 
-module.exports = { CHESS_SETUPS, resolveSetup };
+function getBotPersona(difficulty = 12) {
+  const skill = Number(difficulty) || 12;
+  if (skill <= 6) return { name: "Warmup", tagline: "Chill & forgiving" };
+  if (skill <= 13) return { name: "Trickster", tagline: "Club traps & tactics" };
+  if (skill <= 17) return { name: "Fierce", tagline: "Sharp positional play" };
+  return { name: "Final Boss", tagline: "Full Grandmaster grit" };
+}
+
+module.exports = { CHESS_SETUPS, resolveSetup, getBotPersona };

@@ -182,16 +182,16 @@
             </div>
 
             <select id="ai-difficulty-select" class="hidden" aria-label="AI Difficulty">
-              <option value="4">Beginner</option>
-              <option value="8">Casual</option>
-              <option value="12" selected>Strong</option>
-              <option value="20">Master</option>
+              <option value="4">Warmup</option>
+              <option value="12" selected>Trickster</option>
+              <option value="16">Fierce</option>
+              <option value="20">Final Boss</option>
             </select>
             <div class="grid grid-cols-4 gap-1.5" id="ai-pills">
-              <button type="button" data-ai="4" class="seg-btn seg-btn-brass">Lv.4</button>
-              <button type="button" data-ai="8" class="seg-btn seg-btn-brass">Lv.8</button>
-              <button type="button" data-ai="12" class="seg-btn seg-btn-brass active">Lv.12</button>
-              <button type="button" data-ai="20" class="seg-btn seg-btn-brass">Lv.20</button>
+              <button type="button" data-ai="4" class="seg-btn seg-btn-brass !text-[11px] px-1">Warmup</button>
+              <button type="button" data-ai="12" class="seg-btn seg-btn-brass active !text-[11px] px-1">Trickster</button>
+              <button type="button" data-ai="16" class="seg-btn seg-btn-brass !text-[11px] px-1">Fierce</button>
+              <button type="button" data-ai="20" class="seg-btn seg-btn-brass !text-[11px] px-1">Final Boss</button>
             </div>
 
             <button id="btn-vs-ai" class="w-full min-h-[46px] rounded-md bg-[#d4a345] hover:bg-[#dfa942] text-[#111214] font-bold text-sm transition cursor-pointer">
@@ -248,12 +248,15 @@
               </a>
             </div>
 
-            <div class="flex gap-1.5 pt-1">
-              <input id="join-code-input" type="text" maxlength="12" placeholder="Enter 6-char room code..."
-                class="flex-1 min-h-[38px] bg-[#202327] border border-[#2a2e33] rounded px-2.5 text-xs text-[#edeae4] uppercase mono-num outline-none focus:border-[#6b993f]" />
-              <button type="button" id="btn-join-code" class="min-h-[38px] px-3.5 rounded bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] text-xs font-bold text-[#edeae4] cursor-pointer transition">
-                Join
-              </button>
+            <div class="pt-1 border-t border-[#2a2e33]/60 space-y-1">
+              <label for="join-code-input" class="text-[10px] font-bold uppercase tracking-wider text-[#8c929c] block">Join a Friend's Code</label>
+              <div class="flex gap-1.5">
+                <input id="join-code-input" type="text" maxlength="12" placeholder="Paste friend's code..."
+                  class="flex-1 min-h-[38px] bg-[#202327] border border-[#2a2e33] rounded px-2.5 text-xs text-[#edeae4] uppercase mono-num outline-none focus:border-[#6b993f]" />
+                <button type="button" id="btn-join-code" class="min-h-[38px] px-3.5 rounded bg-[#202327] hover:bg-[#2a2e33] border border-[#2a2e33] text-xs font-bold text-[#edeae4] cursor-pointer transition">
+                  Join
+                </button>
+              </div>
             </div>
           </div>
 

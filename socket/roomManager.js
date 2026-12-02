@@ -1,18 +1,24 @@
 const { Chess } = require("chess.js");
+const crypto = require("crypto");
 const { v4: uuid } = require("uuid");
 const { ECO } = require("chess-openings");
 const { adminAuth, db, Timestamp, FieldValue, hasServiceAccount } = require("../config/firebase-admin");
-const { resolveSetup } = require("../services/chessSetups");
+const { resolveSetup, getBotPersona } = require("../services/chessSetups");
 
 const ROOM_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const issuedRoomCodes = new Set();
 
 function generateRoomCode(existingRooms) {
-  for (let attempt = 0; attempt < 16; attempt++) {
+  for (let attempt = 0; attempt < 64; attempt++) {
     let code = "";
     for (let i = 0; i < 6; i++) {
-      code += ROOM_CODE_CHARS[Math.floor(Math.random() * ROOM_CODE_CHARS.length)];
+      code += ROOM_CODE_CHARS[crypto.randomInt(0, ROOM_CODE_CHARS.length)];
     }
-    if (!existingRooms.has(code)) return code;
+    if (!existingRooms.has(code) && !issuedRoomCodes.has(code)) {
+      if (issuedRoomCodes.size > 5000) issuedRoomCodes.clear();
+      issuedRoomCodes.add(code);
+      return code;
+    }
   }
   return uuid().slice(0, 8).toUpperCase();
 }
@@ -120,7 +126,7 @@ class Room {
     if (this.isAI) {
       this.black = {
         uid: null,
-        displayName: `Master Ammar (Lv.${this.aiDifficulty})`,
+        displayName: `Master Ammar · ${getBotPersona(this.aiDifficulty).name}`,
         photoURL: null,
         rating: Math.max(200, Math.round(this.aiDifficulty * 75)),
         socketId: "AI",
