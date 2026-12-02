@@ -1,7 +1,6 @@
 let socket = null;
-let isSearchingMatch = false;
 
-// Wire segmented pills <-> hidden selects + mobile tabs
+// Wire segmented pills, Play/History mobile tabs & action buttons once
 (function initLobbyControls() {
   const tcSelect = document.getElementById("time-control-select");
   document.querySelectorAll("#tc-pills [data-tc]").forEach((btn) => {
@@ -39,6 +38,32 @@ let isSearchingMatch = false;
 
   tabPlay?.addEventListener("click", () => setMobileTab("play"));
   tabHist?.addEventListener("click", () => setMobileTab("history"));
+
+  document.getElementById("btn-vs-ai")?.addEventListener("click", () => {
+    const difficulty = Number(document.getElementById("ai-difficulty-select")?.value || 12);
+    socket?.emit("createAIGame", { difficulty });
+  });
+
+  document.getElementById("btn-friend")?.addEventListener("click", () => {
+    const tc = Number(document.getElementById("time-control-select")?.value || 600);
+    const setupKey = document.getElementById("pvp-setup-select")?.value || "standard";
+    const hostColor = document.getElementById("pvp-side-select")?.value || "random";
+    socket?.emit("createRoom", { timeControl: tc, setupKey, hostColor });
+  });
+
+  const joinInput = document.getElementById("join-code-input");
+  const handleJoinCode = () => {
+    const code = joinInput?.value?.trim().toUpperCase();
+    if (!code || code.length < 4) {
+      showLobbyAlert("Enter a valid friend room code.");
+      return;
+    }
+    window.location.href = `/game/${encodeURIComponent(code)}`;
+  };
+  document.getElementById("btn-join-code")?.addEventListener("click", handleJoinCode);
+  joinInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") handleJoinCode();
+  });
 })();
 
 function showLobbyAlert(msg) {
@@ -47,15 +72,6 @@ function showLobbyAlert(msg) {
   el.textContent = msg;
   el.classList.remove("hidden");
   setTimeout(() => el.classList.add("hidden"), 5000);
-}
-
-function resetQuickMatchButton() {
-  isSearchingMatch = false;
-  const quickMatchBtn = document.getElementById("btn-quick-match");
-  if (!quickMatchBtn) return;
-  quickMatchBtn.textContent = "Find Opponent";
-  quickMatchBtn.classList.remove("bg-[#d4a345]", "text-[#111214]");
-  quickMatchBtn.classList.add("bg-[#6b993f]", "hover:bg-[#77a947]", "text-white");
 }
 
 window.addEventListener("authReady", async (e) => {
@@ -136,19 +152,8 @@ function initMatchmakingSocket() {
   if (socket) return;
   socket = io({ auth: { token: window.__firebaseToken || null } });
 
-  const quickMatchBtn = document.getElementById("btn-quick-match");
-
   socket.on("matched", ({ roomId }) => {
     window.location.href = `/game/${roomId}`;
-  });
-
-  socket.on("waitingForOpponent", () => {
-    isSearchingMatch = true;
-    if (quickMatchBtn) {
-      quickMatchBtn.textContent = "Searching for opponent — Cancel";
-      quickMatchBtn.classList.remove("bg-[#6b993f]", "hover:bg-[#77a947]");
-      quickMatchBtn.classList.add("bg-[#d4a345]", "text-[#111214]");
-    }
   });
 
   socket.on("roomCreated", async ({ roomId }) => {
@@ -162,52 +167,7 @@ function initMatchmakingSocket() {
   });
 
   socket.on("errorMessage", (msg) => {
-    resetQuickMatchButton();
     showLobbyAlert(msg);
-  });
-
-  quickMatchBtn?.addEventListener("click", () => {
-    if (isSearchingMatch) {
-      socket.emit("cancelQuickMatch");
-      resetQuickMatchButton();
-      return;
-    }
-    const tc = Number(document.getElementById("time-control-select")?.value || 600);
-    socket.emit("quickMatch", { timeControl: tc });
-  });
-
-  document.getElementById("btn-vs-ai")?.addEventListener("click", () => {
-    if (isSearchingMatch) {
-      socket.emit("cancelQuickMatch");
-      resetQuickMatchButton();
-    }
-    const difficulty = Number(document.getElementById("ai-difficulty-select")?.value || 12);
-    socket.emit("createAIGame", { difficulty });
-  });
-
-  document.getElementById("btn-friend")?.addEventListener("click", () => {
-    if (isSearchingMatch) {
-      socket.emit("cancelQuickMatch");
-      resetQuickMatchButton();
-    }
-    const tc = Number(document.getElementById("time-control-select")?.value || 600);
-    const setupKey = document.getElementById("pvp-setup-select")?.value || "standard";
-    const hostColor = document.getElementById("pvp-side-select")?.value || "random";
-    socket.emit("createRoom", { timeControl: tc, setupKey, hostColor });
-  });
-
-  const joinInput = document.getElementById("join-code-input");
-  const handleJoinCode = () => {
-    const code = joinInput?.value?.trim().toUpperCase();
-    if (!code || code.length < 4) {
-      showLobbyAlert("Enter a valid 6-character room code.");
-      return;
-    }
-    window.location.href = `/game/${encodeURIComponent(code)}`;
-  };
-  document.getElementById("btn-join-code")?.addEventListener("click", handleJoinCode);
-  joinInput?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") handleJoinCode();
   });
 }
 
